@@ -1,0 +1,5 @@
+# The host toolchain the workspace is tested with (CLI, tests). `cargo build-sbf` uses its own
+# platform-tools toolchain for the program and is not affected by this file.
+[toolchain]
+channel = "1.100.1"
+profile = "minimal"

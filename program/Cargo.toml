@@ -1,0 +1,38 @@
+[package]
+name = "stake-bunker-program"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lib]
+name = "stake_bunker_program"
+crate-type = ["cdylib", "lib"]
+
+[dependencies]
+pinocchio = { version = "0.12", features = ["cpi"] }
+solana-falcon512 = "0.2"
+stake-bunker-core = { path = "../core" }
+
+[dev-dependencies]
+litesvm = "0.18"
+solana-stake-interface = { version = "4.4", features = ["bincode"] }
+solana-keypair = "3"
+solana-signer = "3"
+solana-message = "4"
+solana-transaction = "4"
+solana-system-interface = "3"
+solana-sdk-ids = "3"
+solana-clock = "3"
+solana-account = "4"
+solana-epoch-schedule = "3"
+solana-vote-interface = { version = "9", features = ["bincode"] }
+solana-transaction-error = "3"
+solana-pubkey = "4"
+solana-instruction = "3"
+pqcrypto-falcon = "0.4"
+pqcrypto-traits = "0.3"
+stake-bunker-cli = { path = "../cli" }
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(target_os, values("solana"))'] }

@@ -1,0 +1,16 @@
+[package]
+name = "stake-bunker-core"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lib]
+name = "stake_bunker_core"
+
+[dependencies]
+solana-sha256-hasher = { version = "3", features = ["sha2"] }
+
+[dev-dependencies]
+solana-stake-interface = { version = "4.4", features = ["bincode"] }
+solana-pubkey = "4"

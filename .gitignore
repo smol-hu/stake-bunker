@@ -1,0 +1,9 @@
+target/
+.superpowers/
+notes/
+node_modules/
+# secrets: Falcon secret keys and Solana keypairs
+*.falcon
+*.keypair.json
+# CLI working files (no secret keys, run-specific): proposals with collected signatures
+*.pending.json

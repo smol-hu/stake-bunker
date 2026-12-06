@@ -1,0 +1,205 @@
+UNAUDITED. DEVNET DEMO ONLY. Do not use with real funds.
+payer: 3gC3o8VGdeD7c6esCbWV6vVurgZBbKCZ4fx9A56gwDxJ   balance: 3.710301825 SOL   workdir: /tmp/bunker-demo.TxjZga
+
+==== 1. keys: three Falcon-512 keys, a stake withdraw key, a recipient
+  secret key: k0.falcon (keep it private and backed up)
+  public key: k0.falcon.pub
+  fingerprint: 885a610e1bf48966
+  secret key: k1.falcon (keep it private and backed up)
+  public key: k1.falcon.pub
+  fingerprint: 0a98a042fb18b953
+  secret key: k2.falcon (keep it private and backed up)
+  public key: k2.falcon.pub
+  fingerprint: fd8545724c0e4269
+stake withdraw key: EwzsJZBPVKrc84ADbdzsMM23ZjAonv1SpDs4ftnrGbu1   recipient: 73PS8WfomJ37HQ3Re37WxKsyQjSLYARtRWAVrasi4DSs
+
+==== 2. init bunker (2 of 3), verified on chain
+$ bunker init --threshold 2 --key k0.falcon.pub --key k1.falcon.pub --key k2.falcon.pub
+tx: 4N7vMMMKmxsKeP9S27fcCqJCxvjhWzmu5EkDg7HJMSG23drhnjTgNhZ8YFGSM2xCR7NspkU575XThvgdcDGMmYtS
+tx: FRG3gxijzBQRjT3cfyFFxu46i96WbuvCUpV5Xddf3Xboy6HiVYtpfCJGUBGwBjGxNqzQL596heh4QSdr4BY6nLi
+tx: 4aB7CJnMFH1HeVpsZqbeQRiZyRy5W5TVjVoRCNqr5MdeqAxTMEPDB6Q2gW7Y9CEGN6rvVaSXfJNZ2au9hUZbKUGh
+tx: 4ZjJCH6zeRHcwMHJsJD4x3x8QQBjJ64m4NF1iGsV2xSrq9cPTp2G63ZiV19hn7sUsD9Lr1ZxJPmkzaba7ZKZEN8z
+tx: JeAJ2Ej23CDGF4RngBGdAVibdmoHHnL9aT3pREisXQU3GhJmDN4nFN7Ub9sumDGKWj5ByQVjSg1kfDvQgkAYp52
+bunker address: 3CAynDjQ8Qac7VsVRqJNM5g9UJ6Ncizte4n1TKN6K3bD
+saved: 3CAynDjQ8Qac7VsVRqJNM5g9UJ6Ncizte4n1TKN6K3bD.json
+threshold 2 of 3 keys, finalized
+bunker: 3CAynDjQ8Qac7VsVRqJNM5g9UJ6Ncizte4n1TKN6K3bD
+
+==== 3. stake account (initialized, undelegated: fully withdrawable without waiting an epoch) and lock it to the bunker
+Warning: need at least 1000844600 lamports to delegate this stake account, provided lamports: 100000000
+
+Signature: SHkpUMvwA282Mdko3jJ9GWnVichpjf4tJKNMMErRNvKBFjttMKMftr3aQj37ZsDo7rr9XZPhzhYomZbBPGmLLpc
+
+$ bunker lock-stake --bunker 3CAynDjQ8Qac7VsVRqJNM5g9UJ6Ncizte4n1TKN6K3bD --stake 44CtQrEMLb8GuSbGSzfHuNWnGfzFYJ92XohyyoaJGrdx --withdrawer withdrawer.keypair.json --expect-key k0.falcon.pub --expect-key k1.falcon.pub --expect-key k2.falcon.pub
+tx: fNQy7XYqUNgHwpNBw1Pdp8rnzESyUy5Lj5tEjdMciU47HQdWPXjSgik516dP5kcAH2rKiXwxUZFPBbzqpkuJGdy
+stake 44CtQrEMLb8GuSbGSzfHuNWnGfzFYJ92XohyyoaJGrdx is now locked with custodian 3CAynDjQ8Qac7VsVRqJNM5g9UJ6Ncizte4n1TKN6K3bD
+from now on a withdraw needs the quorum of Falcon keys AND the withdraw key EwzsJZBPVKrc84ADbdzsMM23ZjAonv1SpDs4ftnrGbu1
+Balance: 0.1 SOL
+Withdraw Authority: EwzsJZBPVKrc84ADbdzsMM23ZjAonv1SpDs4ftnrGbu1
+Lockup Timestamp: UnixTimestamp 9223372036854775807
+Lockup Epoch: 18446744073709551615
+Lockup Custodian: 3CAynDjQ8Qac7VsVRqJNM5g9UJ6Ncizte4n1TKN6K3bD
+
+==== 4. ATTACKER with the withdraw key only (no custodian): every attempt must fail
+$ attacker withdraw  (withdraw key only, no custodian)
+4AskTQHY1Hak4bq9tPYKnX8Dwa9YY3FLehF25F4YVVUm4NFgJs84vB7GYFRBhFANQN7LEpKsNA2bR3t7Lp58gVNA
+failed on chain as expected: InstructionError(0, Custom(1))
+attacker tx FAILED on chain as expected: https://explorer.solana.com/tx/4AskTQHY1Hak4bq9tPYKnX8Dwa9YY3FLehF25F4YVVUm4NFgJs84vB7GYFRBhFANQN7LEpKsNA2bR3t7Lp58gVNA?cluster=devnet
+  {"sig": "4AskTQHY1Hak4bq9tPYKnX8Dwa9YY3FLehF25F4YVVUm4NFgJs84vB7GYFRBhFANQN7LEpKsNA2bR3t7Lp58gVNA", "err": {"InstructionError": [0, {"Custom": 1}]}, "cu": 7059, "size": 410, "version": "legacy"}
+    Program log: Instruction: Withdraw
+    Program log: ERROR: Custom program error: 0x1
+    Program Stake11111111111111111111111111111111111111 failed: custom program error: 0x1
+Transaction failed: Error processing Instruction 0: custom program error: 0x1
+$ attacker authorize  (withdraw key only, no custodian)
+AZXwgsgzJNEY6uKfHDH7xoohMdRe68DZzYkqRTw4AVz5MPkewHEkTFKD3UzYXYzvhAejSaH5x7FSntyeRwzxe2y
+failed on chain as expected: InstructionError(0, Custom(7))
+attacker tx FAILED on chain as expected: https://explorer.solana.com/tx/AZXwgsgzJNEY6uKfHDH7xoohMdRe68DZzYkqRTw4AVz5MPkewHEkTFKD3UzYXYzvhAejSaH5x7FSntyeRwzxe2y?cluster=devnet
+  {"sig": "AZXwgsgzJNEY6uKfHDH7xoohMdRe68DZzYkqRTw4AVz5MPkewHEkTFKD3UzYXYzvhAejSaH5x7FSntyeRwzxe2y", "err": {"InstructionError": [0, {"Custom": 7}]}, "cu": 6773, "size": 372, "version": "legacy"}
+    Program log: Instruction: Authorize
+    Program log: ERROR: Custom program error: 0x7
+    Program Stake11111111111111111111111111111111111111 failed: custom program error: 0x7
+Transaction failed: Error processing Instruction 0: custom program error: 0x7
+$ attacker set-lockup  (withdraw key only, no custodian)
+3TC72Zwjhnh7L2dGgHS4Q4ewdExZ9fFvUf92dbtUj8jvmBTtoeKy2Vd3C4S3QtyMe8ego9yc7Zy9sAVA8pHPBuM2
+failed on chain as expected: InstructionError(0, MissingRequiredSignature)
+attacker tx FAILED on chain as expected: https://explorer.solana.com/tx/3TC72Zwjhnh7L2dGgHS4Q4ewdExZ9fFvUf92dbtUj8jvmBTtoeKy2Vd3C4S3QtyMe8ego9yc7Zy9sAVA8pHPBuM2?cluster=devnet
+  {"sig": "3TC72Zwjhnh7L2dGgHS4Q4ewdExZ9fFvUf92dbtUj8jvmBTtoeKy2Vd3C4S3QtyMe8ego9yc7Zy9sAVA8pHPBuM2", "err": {"InstructionError": [0, "MissingRequiredSignature"]}, "cu": 5667, "size": 322, "version": "legacy"}
+    Program log: Instruction: SetLockup
+    Program log: ERROR: A signature was required but not found
+    Program Stake11111111111111111111111111111111111111 failed: missing required signature for instruction
+Transaction failed: Error processing Instruction 0: missing required signature for instruction
+recipient balance after attacks: 0 SOL
+
+==== 5. HAPPY PATH A: propose, approve, execute (legacy txs)
+$ bunker propose --bunker 3CAynDjQ8Qac7VsVRqJNM5g9UJ6Ncizte4n1TKN6K3bD --key k0.falcon withdraw --stake 44CtQrEMLb8GuSbGSzfHuNWnGfzFYJ92XohyyoaJGrdx --to 73PS8WfomJ37HQ3Re37WxKsyQjSLYARtRWAVrasi4DSs --lamports 10000000
+action: Withdraw 10000000 lamports from stake 44CtQrEMLb8GuSbGSzfHuNWnGfzFYJ92XohyyoaJGrdx to 73PS8WfomJ37HQ3Re37WxKsyQjSLYARtRWAVrasi4DSs
+action hash: 4d421d1808b6c5479889c171684a725fd5a92f82ea316e1fe8b11ecd154d04df
+tx: 2iiLz8JoDdoJdyut56RphJh1xBovgag1DFF67rCYKWYBUVBt2KRQgDYo2KzcNRjhL1JbnAkxq4UYTT9yN8ykWM8m
+proposed by key 0 (threshold 2 of 3)
+wrote 3CAynDjQ8Qac7VsVRqJNM5g9UJ6Ncizte4n1TKN6K3bD.pending.json; give it to the other key holders (`approve`, or `sign` for a one-shot)
+note: signatures stay valid until the next execution moves the bunker nonce (now 0)
+bunker: 3CAynDjQ8Qac7VsVRqJNM5g9UJ6Ncizte4n1TKN6K3bD
+program: 9e8LwVFWLR71rLi1yBCRnfiKHAZap9H4AfSLVkhn9ANC
+initializer: 3gC3o8VGdeD7c6esCbWV6vVurgZBbKCZ4fx9A56gwDxJ
+threshold: 2 of 3 keys
+  key 0: 885a610e1bf48966
+  key 1: 0a98a042fb18b953
+  key 2: fd8545724c0e4269
+nonce: 0
+pending: Withdraw 10000000 lamports from stake 44CtQrEMLb8GuSbGSzfHuNWnGfzFYJ92XohyyoaJGrdx to 73PS8WfomJ37HQ3Re37WxKsyQjSLYARtRWAVrasi4DSs (hash 4d421d1808b6c5479889c171684a725fd5a92f82ea316e1fe8b11ecd154d04df)
+approvals: 1 of 2 (keys 0)
+
+NOTES
+$ bunker approve --bunker 3CAynDjQ8Qac7VsVRqJNM5g9UJ6Ncizte4n1TKN6K3bD --key k1.falcon --yes
+---- about to sign ----
+action: Withdraw 10000000 lamports from stake 44CtQrEMLb8GuSbGSzfHuNWnGfzFYJ92XohyyoaJGrdx to 73PS8WfomJ37HQ3Re37WxKsyQjSLYARtRWAVrasi4DSs
+action hash (recomputed from the action bytes): 4d421d1808b6c5479889c171684a725fd5a92f82ea316e1fe8b11ecd154d04df
+quorum: 1 of 2 approvals so far; yours would make 2
+-----------------------
+tx: 5aCfznxyBNEJ8Spubokg2zr9YvMCA9f5B2oTTjTaLxMs9FSVPQgWMQBzd8geddWjD526KsP9hkVjjVJLiVHQEN1X
+approved by key 1 (2 of 2 approvals)
+$ bunker execute --bunker 3CAynDjQ8Qac7VsVRqJNM5g9UJ6Ncizte4n1TKN6K3bD --withdrawer withdrawer.keypair.json
+action: Withdraw 10000000 lamports from stake 44CtQrEMLb8GuSbGSzfHuNWnGfzFYJ92XohyyoaJGrdx to 73PS8WfomJ37HQ3Re37WxKsyQjSLYARtRWAVrasi4DSs
+tx: 35JB4uEzR1Y8kmKhwGkw5qxoSLQwoQoQ6xP8zYLARNsSx6Urzefi79TvaoEkRLM3LGnsPmC9E3zVTHUXi8w2HXZ1
+executed
+recipient received 0.01 SOL
+
+==== 6. HAPPY PATH B: signatures collected on separate devices, then ONE v1 transaction (ExecuteWithSigs)
+-- device of key 0: write the proposal file with its own signature (nothing is sent)
+action: Withdraw 10000000 lamports from stake 44CtQrEMLb8GuSbGSzfHuNWnGfzFYJ92XohyyoaJGrdx to 73PS8WfomJ37HQ3Re37WxKsyQjSLYARtRWAVrasi4DSs
+action hash: 4d421d1808b6c5479889c171684a725fd5a92f82ea316e1fe8b11ecd154d04df
+wrote 3CAynDjQ8Qac7VsVRqJNM5g9UJ6Ncizte4n1TKN6K3bD.pending.json with key 0's signature (nonce 1); no transaction sent
+next: other holders run `bunker sign` on this file, then `bunker execute --oneshot`
+-- device of key 1: check the file's action and add its signature (nothing is sent)
+$ bunker sign --bunker 3CAynDjQ8Qac7VsVRqJNM5g9UJ6Ncizte4n1TKN6K3bD --key k1.falcon --yes
+---- about to sign ----
+action: Withdraw 10000000 lamports from stake 44CtQrEMLb8GuSbGSzfHuNWnGfzFYJ92XohyyoaJGrdx to 73PS8WfomJ37HQ3Re37WxKsyQjSLYARtRWAVrasi4DSs
+action hash (recomputed from the action bytes): 4d421d1808b6c5479889c171684a725fd5a92f82ea316e1fe8b11ecd154d04df
+quorum: 1 other signature(s) collected; with yours 2 of the 2 needed for a one-shot. Nothing is sent now
+-----------------------
+signed by key 1; 2 of 2 signatures collected in 3CAynDjQ8Qac7VsVRqJNM5g9UJ6Ncizte4n1TKN6K3bD.pending.json
+next: bunker execute --bunker 3CAynDjQ8Qac7VsVRqJNM5g9UJ6Ncizte4n1TKN6K3bD --oneshot   (anyone with a fee payer, plus the withdraw key if the action needs it)
+-- a single (hostile) key holder proposes something else in the meantime: it lands, but cannot stop the one-shot
+$ bunker propose --bunker 3CAynDjQ8Qac7VsVRqJNM5g9UJ6Ncizte4n1TKN6K3bD --key k2.falcon --pending /tmp/bunker-demo.TxjZga/hostile.pending.json withdraw --stake 44CtQrEMLb8GuSbGSzfHuNWnGfzFYJ92XohyyoaJGrdx --to EwzsJZBPVKrc84ADbdzsMM23ZjAonv1SpDs4ftnrGbu1 --lamports 1
+action: Withdraw 1 lamports from stake 44CtQrEMLb8GuSbGSzfHuNWnGfzFYJ92XohyyoaJGrdx to EwzsJZBPVKrc84ADbdzsMM23ZjAonv1SpDs4ftnrGbu1
+action hash: af557bb1d0d9dceca981132c16709f1c92a7199620528b45e93b46f35611f468
+tx: 4tJXpqybNqFTb2SYPqn87aQUCz5T4GofX5HpihAFfEP2vM39TrwbCiw3bJCXhfMG7Qf1Lbd1Bpv6QiRSgzfYZXiJ
+proposed by key 2 (threshold 2 of 3)
+wrote /tmp/bunker-demo.TxjZga/hostile.pending.json; give it to the other key holders (`approve`, or `sign` for a one-shot)
+note: signatures stay valid until the next execution moves the bunker nonce (now 1)
+-- loaded-accounts-data-size probe (informational): too-small limits must be rejected, none may execute
+limit 100000: rejected: error: transaction failed: Transaction exceeded max loaded accounts data size cap
+limit 340000: rejected: error: transaction failed: Transaction exceeded max loaded accounts data size cap
+limit 360000: rejected: error: transaction failed: Transaction exceeded max loaded accounts data size cap
+-- executor: no Falcon secret keys on this machine, only the collected signatures (and the withdraw key)
+$ bunker execute --bunker 3CAynDjQ8Qac7VsVRqJNM5g9UJ6Ncizte4n1TKN6K3bD --withdrawer withdrawer.keypair.json --oneshot --yes
+action: Withdraw 10000000 lamports from stake 44CtQrEMLb8GuSbGSzfHuNWnGfzFYJ92XohyyoaJGrdx to 73PS8WfomJ37HQ3Re37WxKsyQjSLYARtRWAVrasi4DSs
+---- about to sign ----
+action: Withdraw 10000000 lamports from stake 44CtQrEMLb8GuSbGSzfHuNWnGfzFYJ92XohyyoaJGrdx to 73PS8WfomJ37HQ3Re37WxKsyQjSLYARtRWAVrasi4DSs
+action hash (recomputed from the action bytes): 4d421d1808b6c5479889c171684a725fd5a92f82ea316e1fe8b11ecd154d04df
+quorum: executes IMMEDIATELY (threshold 2 of 3) with collected signatures from keys [0, 1] plus your 0 --key file(s)
+-----------------------
+tx: 4T8QvrZnefR1fSBiF7qCkXxF8zSkoYKfJBVR49gbMDFV1E19BAWskCUEzqPLAP4LkZAZF9i5PxLPYZpF8xYYsP3Z
+executed
+recipient received another 0.01 SOL
+
+==== 7. migrate-custodian to a second bunker (trust gate: initializer path, I created it)
+$ bunker init --threshold 2 --key k0.falcon.pub --key k1.falcon.pub --key k2.falcon.pub
+tx: 4He5QCokUFzdvWBmkgyReD49m1UhW6YuucKdVFkmiAQnWzwevAa5UinoF8Q5R1tpAfdhX97tCCwchQLpkKYB7PqX
+tx: 39rKzC7tio29GNT8RNeiopQT5JWEjQXK7eUVKFtTimixS9PNfBTGB8BATTaAsgfoWCYMWHvwGN57TjeJfjPF1JLz
+tx: 4jhX4SGdfZHMmfqcxqV5BV4ojiBiY3BRc7EZNxBMKEuDgXJemnDZvZ9pzHTvYWyGrx5g32RkCUqGGDtgYggWwcw2
+tx: f26JfWRaRKzHTkCjTSX3g3hsWiEoxMhuW2CEKaM1PKmhozr3Q2YwjzoaUwpUDMTbduW7DwdUk8959ugAkVMRydy
+tx: 3g25ZtJ2tXTLmpT5pU7XT8C6fMmXc49UcZWHqJwS4PxSYPNzaj2px4xLWKkdwZXwc2BkwK7EyHV1PSZCC6G98Aze
+bunker address: EdVmP5Y6773oBFNJswwrVyd2aLGVgr1zGQiyEUXKodkZ
+saved: EdVmP5Y6773oBFNJswwrVyd2aLGVgr1zGQiyEUXKodkZ.json
+threshold 2 of 3 keys, finalized
+second bunker: EdVmP5Y6773oBFNJswwrVyd2aLGVgr1zGQiyEUXKodkZ
+$ bunker propose --bunker 3CAynDjQ8Qac7VsVRqJNM5g9UJ6Ncizte4n1TKN6K3bD --key k0.falcon migrate-custodian --stake 44CtQrEMLb8GuSbGSzfHuNWnGfzFYJ92XohyyoaJGrdx --new-custodian EdVmP5Y6773oBFNJswwrVyd2aLGVgr1zGQiyEUXKodkZ
+note: EdVmP5Y6773oBFNJswwrVyd2aLGVgr1zGQiyEUXKodkZ is a bunker you created (2 of 3 keys)
+action: SetLockup on stake 44CtQrEMLb8GuSbGSzfHuNWnGfzFYJ92XohyyoaJGrdx: unix_ts None, epoch None, custodian EdVmP5Y6773oBFNJswwrVyd2aLGVgr1zGQiyEUXKodkZ
+action hash: ce2a9fc3da84682a193d78d3d296dc7dddc5c13d5f1310afe8e97fa161aa480b
+tx: 3KmD6FojAsbTLKHC7oytQ3Tu2C5pQXH2vMQBWNmY8nJ75bGrBkZUDYdANBUzZ1dkrbn3ERXQH8HUeo9VVNjtinWH
+proposed by key 0 (threshold 2 of 3)
+wrote 3CAynDjQ8Qac7VsVRqJNM5g9UJ6Ncizte4n1TKN6K3bD.pending.json; give it to the other key holders (`approve`, or `sign` for a one-shot)
+note: signatures stay valid until the next execution moves the bunker nonce (now 2)
+$ bunker approve --bunker 3CAynDjQ8Qac7VsVRqJNM5g9UJ6Ncizte4n1TKN6K3bD --key k2.falcon --yes
+note: EdVmP5Y6773oBFNJswwrVyd2aLGVgr1zGQiyEUXKodkZ is a bunker you created (2 of 3 keys)
+---- about to sign ----
+action: SetLockup on stake 44CtQrEMLb8GuSbGSzfHuNWnGfzFYJ92XohyyoaJGrdx: unix_ts None, epoch None, custodian EdVmP5Y6773oBFNJswwrVyd2aLGVgr1zGQiyEUXKodkZ
+action hash (recomputed from the action bytes): ce2a9fc3da84682a193d78d3d296dc7dddc5c13d5f1310afe8e97fa161aa480b
+quorum: 1 of 2 approvals so far; yours would make 2
+-----------------------
+tx: 4Xt2vbKC3tQgR6NrurUb1VRactEtsKiEZzxm7SGiQqGYcxxnufc28bRbJpo5uMpGSccy2qB4DFrwyyxyVPkij1su
+approved by key 2 (2 of 2 approvals)
+$ bunker execute --bunker 3CAynDjQ8Qac7VsVRqJNM5g9UJ6Ncizte4n1TKN6K3bD
+action: SetLockup on stake 44CtQrEMLb8GuSbGSzfHuNWnGfzFYJ92XohyyoaJGrdx: unix_ts None, epoch None, custodian EdVmP5Y6773oBFNJswwrVyd2aLGVgr1zGQiyEUXKodkZ
+tx: 4bZW5hBpmTBzKz1hDfsJMpppMQx1TDogP3mjFGEb8dnv1aB4tEHcNM32KBUGbXR1fVAKXhMeLqpcNBu89Nit4uYd
+executed
+stake custodian is now EdVmP5Y6773oBFNJswwrVyd2aLGVgr1zGQiyEUXKodkZ
+
+==== 8. transactions (explorer links, CU, size)
+label              version        CU  bytes  link
+Init               legacy      22498    272  https://explorer.solana.com/tx/4N7vMMMKmxsKeP9S27fcCqJCxvjhWzmu5EkDg7HJMSG23drhnjTgNhZ8YFGSM2xCR7NspkU575XThvgdcDGMmYtS?cluster=devnet
+AddKey0            legacy      46065   1103  https://explorer.solana.com/tx/FRG3gxijzBQRjT3cfyFFxu46i96WbuvCUpV5Xddf3Xboy6HiVYtpfCJGUBGwBjGxNqzQL596heh4QSdr4BY6nLi?cluster=devnet
+AddKey1            legacy      46090   1103  https://explorer.solana.com/tx/4aB7CJnMFH1HeVpsZqbeQRiZyRy5W5TVjVoRCNqr5MdeqAxTMEPDB6Q2gW7Y9CEGN6rvVaSXfJNZ2au9hUZbKUGh?cluster=devnet
+AddKey2            legacy      46117   1103  https://explorer.solana.com/tx/4ZjJCH6zeRHcwMHJsJD4x3x8QQBjJ64m4NF1iGsV2xSrq9cPTp2G63ZiV19hn7sUsD9Lr1ZxJPmkzaba7ZKZEN8z?cluster=devnet
+Finalize           legacy        359    204  https://explorer.solana.com/tx/JeAJ2Ej23CDGF4RngBGdAVibdmoHHnL9aT3pREisXQU3GhJmDN4nFN7Ub9sumDGKWj5ByQVjSg1kfDvQgkAYp52?cluster=devnet
+LockStake          legacy       9603    354  https://explorer.solana.com/tx/fNQy7XYqUNgHwpNBw1Pdp8rnzESyUy5Lj5tEjdMciU47HQdWPXjSgik516dP5kcAH2rKiXwxUZFPBbzqpkuJGdy?cluster=devnet
+AttackerWithdraw   legacy       7059    410  https://explorer.solana.com/tx/4AskTQHY1Hak4bq9tPYKnX8Dwa9YY3FLehF25F4YVVUm4NFgJs84vB7GYFRBhFANQN7LEpKsNA2bR3t7Lp58gVNA?cluster=devnet
+AttackerAuthorize  legacy       6773    372  https://explorer.solana.com/tx/AZXwgsgzJNEY6uKfHDH7xoohMdRe68DZzYkqRTw4AVz5MPkewHEkTFKD3UzYXYzvhAejSaH5x7FSntyeRwzxe2y?cluster=devnet
+AttackerSetLockup  legacy       5667    322  https://explorer.solana.com/tx/3TC72Zwjhnh7L2dGgHS4Q4ewdExZ9fFvUf92dbtUj8jvmBTtoeKy2Vd3C4S3QtyMe8ego9yc7Zy9sAVA8pHPBuM2?cluster=devnet
+Propose            legacy     183397    943  https://explorer.solana.com/tx/2iiLz8JoDdoJdyut56RphJh1xBovgag1DFF67rCYKWYBUVBt2KRQgDYo2KzcNRjhL1JbnAkxq4UYTT9yN8ykWM8m?cluster=devnet
+Approve            legacy     183292    911  https://explorer.solana.com/tx/5aCfznxyBNEJ8Spubokg2zr9YvMCA9f5B2oTTjTaLxMs9FSVPQgWMQBzd8geddWjD526KsP9hkVjjVJLiVHQEN1X?cluster=devnet
+Execute            legacy       9213    578  https://explorer.solana.com/tx/35JB4uEzR1Y8kmKhwGkw5qxoSLQwoQoQ6xP8zYLARNsSx6Urzefi79TvaoEkRLM3LGnsPmC9E3zVTHUXi8w2HXZ1?cluster=devnet
+HostilePropose     legacy     183627    943  https://explorer.solana.com/tx/4tJXpqybNqFTb2SYPqn87aQUCz5T4GofX5HpihAFfEP2vM39TrwbCiw3bJCXhfMG7Qf1Lbd1Bpv6QiRSgzfYZXiJ?cluster=devnet
+ExecuteWithSigs2   1          355350   1886  https://explorer.solana.com/tx/4T8QvrZnefR1fSBiF7qCkXxF8zSkoYKfJBVR49gbMDFV1E19BAWskCUEzqPLAP4LkZAZF9i5PxLPYZpF8xYYsP3Z?cluster=devnet
+Init2              legacy      23998    272  https://explorer.solana.com/tx/4He5QCokUFzdvWBmkgyReD49m1UhW6YuucKdVFkmiAQnWzwevAa5UinoF8Q5R1tpAfdhX97tCCwchQLpkKYB7PqX?cluster=devnet
+AddKey2_0          legacy      46065   1103  https://explorer.solana.com/tx/39rKzC7tio29GNT8RNeiopQT5JWEjQXK7eUVKFtTimixS9PNfBTGB8BATTaAsgfoWCYMWHvwGN57TjeJfjPF1JLz?cluster=devnet
+AddKey2_1          legacy      46090   1103  https://explorer.solana.com/tx/4jhX4SGdfZHMmfqcxqV5BV4ojiBiY3BRc7EZNxBMKEuDgXJemnDZvZ9pzHTvYWyGrx5g32RkCUqGGDtgYggWwcw2?cluster=devnet
+AddKey2_2          legacy      46117   1103  https://explorer.solana.com/tx/f26JfWRaRKzHTkCjTSX3g3hsWiEoxMhuW2CEKaM1PKmhozr3Q2YwjzoaUwpUDMTbduW7DwdUk8959ugAkVMRydy?cluster=devnet
+Finalize2          legacy        359    204  https://explorer.solana.com/tx/3g25ZtJ2tXTLmpT5pU7XT8C6fMmXc49UcZWHqJwS4PxSYPNzaj2px4xLWKkdwZXwc2BkwK7EyHV1PSZCC6G98Aze?cluster=devnet
+ProposeMigrate     legacy     173872    943  https://explorer.solana.com/tx/3KmD6FojAsbTLKHC7oytQ3Tu2C5pQXH2vMQBWNmY8nJ75bGrBkZUDYdANBUzZ1dkrbn3ERXQH8HUeo9VVNjtinWH?cluster=devnet
+ApproveMigrate     legacy     183388    911  https://explorer.solana.com/tx/4Xt2vbKC3tQgR6NrurUb1VRactEtsKiEZzxm7SGiQqGYcxxnufc28bRbJpo5uMpGSccy2qB4DFrwyyxyVPkij1su?cluster=devnet
+ExecuteMigrate     legacy      11519    377  https://explorer.solana.com/tx/4bZW5hBpmTBzKz1hDfsJMpppMQx1TDogP3mjFGEb8dnv1aB4tEHcNM32KBUGbXR1fVAKXhMeLqpcNBu89Nit4uYd?cluster=devnet
+
+DEMO OK (workdir with throwaway keys: /tmp/bunker-demo.TxjZga)

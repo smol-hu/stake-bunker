@@ -1,0 +1,152 @@
+//! Instruction builders shared by the CLI and the tests.
+
+use solana_instruction::{AccountMeta, Instruction};
+use solana_pubkey::Pubkey;
+use stake_bunker_core::{Action, MAX_ENCODED_LEN};
+
+pub const TAG_INIT: u8 = 0;
+pub const TAG_ADD_KEY: u8 = 1;
+pub const TAG_FINALIZE: u8 = 2;
+pub const TAG_PROPOSE: u8 = 3;
+pub const TAG_APPROVE: u8 = 4;
+pub const TAG_EXECUTE: u8 = 5;
+pub const TAG_EXECUTE_WITH_SIGS: u8 = 6;
+
+/// The Bunker PDA (also the stake custodian): seeds `[b"bunker", initializer, bunker_id]`.
+/// Binding the initializer stops anyone else from squatting or front-running an id.
+pub fn bunker_pda(program_id: &Pubkey, initializer: &Pubkey, bunker_id: &[u8; 32]) -> (Pubkey, u8) {
+    Pubkey::find_program_address(&[b"bunker", initializer.as_ref(), bunker_id], program_id)
+}
+
+/// InitBunker: creates the bunker PDA. `payer` and `initializer` must both sign.
+pub fn ix_init(
+    program_id: &Pubkey,
+    payer: &Pubkey,
+    initializer: &Pubkey,
+    bunker_id: &[u8; 32],
+    threshold: u8,
+    key_count: u8,
+) -> Instruction {
+    let mut data = Vec::with_capacity(35);
+    data.push(TAG_INIT);
+    data.extend_from_slice(bunker_id);
+    data.push(threshold);
+    data.push(key_count);
+    Instruction {
+        program_id: *program_id,
+        accounts: vec![
+            AccountMeta::new(*payer, true),
+            AccountMeta::new_readonly(*initializer, true),
+            AccountMeta::new(bunker_pda(program_id, initializer, bunker_id).0, false),
+            AccountMeta::new_readonly(solana_sdk_ids::system_program::ID, false),
+        ],
+        data,
+    }
+}
+
+/// AddKey: stores the raw 897-byte Falcon-512 public key in slot `index`.
+pub fn ix_add_key(
+    program_id: &Pubkey,
+    initializer: &Pubkey,
+    bunker_id: &[u8; 32],
+    index: u8,
+    raw_pk: &[u8; 897],
+) -> Instruction {
+    let mut data = Vec::with_capacity(2 + 897);
+    data.push(TAG_ADD_KEY);
+    data.push(index);
+    data.extend_from_slice(raw_pk);
+    Instruction {
+        program_id: *program_id,
+        accounts: setup_accounts(program_id, initializer, bunker_id),
+        data,
+    }
+}
+
+/// Finalize: ends the setup phase.
+pub fn ix_finalize(program_id: &Pubkey, initializer: &Pubkey, bunker_id: &[u8; 32]) -> Instruction {
+    Instruction {
+        program_id: *program_id,
+        accounts: setup_accounts(program_id, initializer, bunker_id),
+        data: vec![TAG_FINALIZE],
+    }
+}
+
+fn setup_accounts(program_id: &Pubkey, initializer: &Pubkey, bunker_id: &[u8; 32]) -> Vec<AccountMeta> {
+    vec![
+        AccountMeta::new_readonly(*initializer, true),
+        AccountMeta::new(bunker_pda(program_id, initializer, bunker_id).0, false),
+    ]
+}
+
+/// Propose: pending = `action_hash`, approvals = only `key_index`. Needs a valid
+/// Falcon signature from that key over `approval_message(.., nonce, action_hash)`.
+/// No signer is required (the signature is the authority); the fee payer is separate.
+pub fn ix_propose(
+    program_id: &Pubkey,
+    bunker: &Pubkey,
+    action_hash: &[u8; 32],
+    key_index: u8,
+    sig: &[u8; 666],
+) -> Instruction {
+    let mut data = Vec::with_capacity(1 + 32 + 1 + 666);
+    data.push(TAG_PROPOSE);
+    data.extend_from_slice(action_hash);
+    data.push(key_index);
+    data.extend_from_slice(sig);
+    Instruction { program_id: *program_id, accounts: vec![AccountMeta::new(*bunker, false)], data }
+}
+
+/// Approve: adds `key_index` to the pending proposal's approvals.
+pub fn ix_approve(program_id: &Pubkey, bunker: &Pubkey, key_index: u8, sig: &[u8; 666]) -> Instruction {
+    let mut data = Vec::with_capacity(1 + 1 + 666);
+    data.push(TAG_APPROVE);
+    data.push(key_index);
+    data.extend_from_slice(sig);
+    Instruction { program_id: *program_id, accounts: vec![AccountMeta::new(*bunker, false)], data }
+}
+
+/// Execute: data is the raw encoded `action`; `extra_accounts` follow the bunker (the
+/// per-action account list from the wire-format table; none for key operations).
+pub fn ix_execute(
+    program_id: &Pubkey,
+    bunker: &Pubkey,
+    action: &Action,
+    extra_accounts: &[AccountMeta],
+) -> Instruction {
+    let mut buf = [0u8; MAX_ENCODED_LEN];
+    let n = action.encode(&mut buf);
+    let mut data = Vec::with_capacity(1 + n);
+    data.push(TAG_EXECUTE);
+    data.extend_from_slice(&buf[..n]);
+    let mut accounts = vec![AccountMeta::new(*bunker, false)];
+    accounts.extend_from_slice(extra_accounts);
+    Instruction { program_id: *program_id, accounts, data }
+}
+
+/// ExecuteWithSigs: the action and `threshold`-many Falcon signatures in ONE instruction,
+/// no Propose/Approve. Each `(key_index, sig)` must sign
+/// `approval_message(.., current nonce, sha256(action))`. Two signatures already exceed
+/// the legacy 1232-byte limit, so send it in a v1 transaction (up to 4096 bytes).
+/// Accounts are the same as for `ix_execute`.
+pub fn ix_execute_with_sigs(
+    program_id: &Pubkey,
+    bunker: &Pubkey,
+    action: &Action,
+    sigs: &[(u8, [u8; 666])],
+    extra_accounts: &[AccountMeta],
+) -> Instruction {
+    let mut buf = [0u8; MAX_ENCODED_LEN];
+    let n = action.encode(&mut buf);
+    let mut data = Vec::with_capacity(2 + sigs.len() * 667 + n);
+    data.push(TAG_EXECUTE_WITH_SIGS);
+    data.push(sigs.len() as u8);
+    for (index, sig) in sigs {
+        data.push(*index);
+        data.extend_from_slice(sig);
+    }
+    data.extend_from_slice(&buf[..n]);
+    let mut accounts = vec![AccountMeta::new(*bunker, false)];
+    accounts.extend_from_slice(extra_accounts);
+    Instruction { program_id: *program_id, accounts, data }
+}

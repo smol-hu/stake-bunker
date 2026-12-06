@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Windows Git Bash shortcut: scripts/w <command...> runs it in WSL (Ubuntu) at the repo root.
+REPO=$(cd "$(dirname "$0")/.." && pwd -W)
+MSYS_NO_PATHCONV=1 exec wsl -d Ubuntu --cd "$REPO" -- bash scripts/in-wsl.sh "$@"
