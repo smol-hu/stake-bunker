@@ -16,9 +16,45 @@ use solana_stake_interface::{
 };
 use solana_transaction::Transaction;
 use solana_vote_interface::state::{VoteStateV3, VoteStateVersions};
+use stake_bunker_cli::tx::{with_verifier, LEAN_VERIFIER_ID};
 
 /// Placeholder id for our program until the real one is declared.
 pub const PROGRAM_ID: Pubkey = Pubkey::new_from_array([7u8; 32]);
+
+/// Which bunker binary the tests run against: `BUNKER_VARIANT=lean` selects the Lean build
+/// (`lean_bunker.so`, which calls `falcon-verify` over CPI); anything else, or unset, the Rust one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Variant {
+    Rust,
+    Lean,
+}
+
+pub fn variant() -> Variant {
+    match std::env::var("BUNKER_VARIANT").as_deref() {
+        Ok("lean") => Variant::Lean,
+        _ => Variant::Rust,
+    }
+}
+
+/// Path of `$CARGO_TARGET_DIR/deploy/<file>` (default target dir: the workspace `target/`).
+pub fn deploy_path(file: &str) -> std::path::PathBuf {
+    let target = std::env::var("CARGO_TARGET_DIR")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|_| std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../target"));
+    target.join("deploy").join(file)
+}
+
+/// Load `deploy/<file>` at `id`; panics with the build command if it is missing.
+pub fn load_program(svm: &mut LiteSVM, id: Pubkey, file: &str, build: &str) {
+    let so = deploy_path(file);
+    if !so.exists() {
+        panic!(
+            "program binary not found at {}; build it first, from the repository root, with: {build}",
+            so.display()
+        );
+    }
+    svm.add_program_from_file(id, &so).unwrap_or_else(|e| panic!("load {file}: {e:?}"));
+}
 
 pub struct Harness {
     pub svm: LiteSVM,
@@ -26,29 +62,47 @@ pub struct Harness {
 }
 
 impl Harness {
-    /// LiteSVM with the (core BPF) stake program and our program loaded (panics if the .so is not built).
+    /// LiteSVM with the (core BPF) stake program and our program loaded (panics if the .so
+    /// is not built). Lean variant: `lean_bunker.so` at `PROGRAM_ID` plus `falcon_verify.so`
+    /// at `LEAN_VERIFIER_ID`.
     pub fn new() -> Harness {
         let mut svm = LiteSVM::new().with_default_programs();
-        let target = std::env::var("CARGO_TARGET_DIR")
-            .map(std::path::PathBuf::from)
-            .unwrap_or_else(|_| std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../target"));
-        let so = target.join("deploy").join("stake_bunker_program.so");
-        if !so.exists() {
-            panic!(
-                "program binary not found at {}; build it first, from the repository root, with: \
-                 cargo build-sbf --manifest-path program/Cargo.toml",
-                so.display()
-            );
+        match variant() {
+            Variant::Rust => load_program(
+                &mut svm,
+                PROGRAM_ID,
+                "stake_bunker_program.so",
+                "cargo build-sbf --manifest-path program/Cargo.toml",
+            ),
+            Variant::Lean => {
+                load_program(
+                    &mut svm,
+                    PROGRAM_ID,
+                    "lean_bunker.so",
+                    "scripts/w bash scripts/build-lean.sh LeanBunker.Entrypoint LeanBunker.Entrypoint.entrypoint lean_bunker",
+                );
+                load_program(
+                    &mut svm,
+                    LEAN_VERIFIER_ID,
+                    "falcon_verify.so",
+                    "cargo build-sbf --manifest-path verifier/Cargo.toml",
+                );
+            }
         }
-        svm.add_program_from_file(PROGRAM_ID, &so)
-            .expect("load stake_bunker_program.so");
         let payer = Keypair::new();
         svm.airdrop(&payer.pubkey(), 100_000_000_000).unwrap();
         Harness { svm, payer }
     }
 
-    /// Send `ixs` with the harness payer plus `signers`.
+    /// Send `ixs` with the harness payer plus `signers`. Lean variant: the verifier account
+    /// is inserted into every bunker instruction (`with_verifier`).
     pub fn send(&mut self, ixs: &[Instruction], signers: &[&Keypair]) -> TransactionResult {
+        let ixs = for_variant(ixs);
+        self.send_raw(&ixs, signers)
+    }
+
+    /// `send` without the Lean account rewrite: the instructions go out exactly as given.
+    pub fn send_raw(&mut self, ixs: &[Instruction], signers: &[&Keypair]) -> TransactionResult {
         let mut all: Vec<&Keypair> = vec![&self.payer];
         all.extend_from_slice(signers);
         let msg = Message::new(ixs, Some(&self.payer.pubkey()));
@@ -139,6 +193,16 @@ impl Harness {
     }
 }
 
+/// `ixs` as the selected variant expects them: under Lean, every instruction to `PROGRAM_ID`
+/// gets the verifier account (`with_verifier`); otherwise unchanged.
+fn for_variant(ixs: &[Instruction]) -> Vec<Instruction> {
+    let lean = variant() == Variant::Lean;
+    ixs.iter()
+        .cloned()
+        .map(|ix| if lean && ix.program_id == PROGRAM_ID { with_verifier(ix, &LEAN_VERIFIER_ID) } else { ix })
+        .collect()
+}
+
 /// ComputeBudget SetComputeUnitLimit(400_000), for txs that verify a Falcon signature.
 pub fn budget() -> Instruction {
     let mut data = vec![2u8];
@@ -201,6 +265,7 @@ impl Harness {
     /// Send `ixs` as ONE v1 transaction (SIMD-0385, limit 4096 bytes) signed by the payer
     /// plus `signers`, with the compute-unit limit in the v1 config (no ComputeBudget
     /// instruction). Returns the result and the serialized transaction size in bytes.
+    /// Lean variant: bunker instructions get the verifier account, as in `send`.
     pub fn send_v1(
         &mut self,
         ixs: &[Instruction],
@@ -209,11 +274,12 @@ impl Harness {
     ) -> (TransactionResult, usize) {
         use solana_message::{v1, VersionedMessage};
         use solana_transaction::versioned::VersionedTransaction;
+        let ixs = for_variant(ixs);
         let mut all: Vec<&Keypair> = vec![&self.payer];
         all.extend_from_slice(signers);
         let msg = v1::Message::try_compile_with_config(
             &self.payer.pubkey(),
-            ixs,
+            &ixs,
             self.svm.latest_blockhash(),
             v1::TransactionConfig::empty()
                 .with_compute_unit_limit(cu_limit)

@@ -153,3 +153,63 @@ pub fn ix_execute_with_sigs(
     accounts.extend_from_slice(extra_accounts);
     Instruction { program_id: *program_id, accounts, data }
 }
+
+/// Lean bunker account list: the `falcon-verify` program account sits right after the
+/// bunker for the instructions that verify signatures (AddKey: index 2; Propose, Approve,
+/// Execute, ExecuteWithSigs: index 1). Other instructions (and empty data) are unchanged.
+pub fn with_verifier(mut ix: Instruction, verifier: &Pubkey) -> Instruction {
+    let at = match ix.data.first() {
+        Some(&TAG_ADD_KEY) => 2,
+        Some(&(TAG_PROPOSE | TAG_APPROVE | TAG_EXECUTE | TAG_EXECUTE_WITH_SIGS)) => 1,
+        _ => return ix,
+    };
+    ix.accounts.insert(at, AccountMeta::new_readonly(*verifier, false));
+    ix
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn with_verifier_inserts_after_the_bunker() {
+        let p = Pubkey::new_unique();
+        let v = Pubkey::new_unique();
+        let init = Pubkey::new_unique();
+        let id = [9u8; 32];
+        let bunker = bunker_pda(&p, &init, &id).0;
+        let sig = [0u8; 666];
+        let act = Action::SetThreshold { threshold: 2 };
+        let extra = [AccountMeta::new(Pubkey::new_unique(), false)];
+        let verifier = AccountMeta::new_readonly(v, false);
+
+        let add = ix_add_key(&p, &init, &id, 0, &[0u8; 897]);
+        let got = with_verifier(add.clone(), &v);
+        assert_eq!(got.accounts.len(), add.accounts.len() + 1);
+        assert_eq!(got.accounts[..2], add.accounts[..2]);
+        assert_eq!(got.accounts[2], verifier);
+        assert_eq!((got.program_id, &got.data), (add.program_id, &add.data));
+
+        for ix in [
+            ix_propose(&p, &bunker, &[1u8; 32], 0, &sig),
+            ix_approve(&p, &bunker, 1, &sig),
+            ix_execute(&p, &bunker, &act, &extra),
+            ix_execute_with_sigs(&p, &bunker, &act, &[(0, sig), (1, sig)], &extra),
+        ] {
+            let got = with_verifier(ix.clone(), &v);
+            assert_eq!(got.accounts.len(), ix.accounts.len() + 1);
+            assert_eq!(got.accounts[0], ix.accounts[0]);
+            assert_eq!(got.accounts[1], verifier);
+            assert_eq!(got.accounts[2..], ix.accounts[1..]);
+            assert_eq!((got.program_id, &got.data), (ix.program_id, &ix.data));
+        }
+
+        for ix in [
+            ix_init(&p, &init, &init, &id, 2, 3),
+            ix_finalize(&p, &init, &id),
+            Instruction { program_id: p, accounts: vec![AccountMeta::new(bunker, false)], data: vec![] },
+        ] {
+            assert_eq!(with_verifier(ix.clone(), &v), ix);
+        }
+    }
+}

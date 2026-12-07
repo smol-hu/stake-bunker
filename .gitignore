@@ -7,3 +7,4 @@ node_modules/
 *.keypair.json
 # CLI working files (no secret keys, run-specific): proposals with collected signatures
 *.pending.json
+lean/.lake/

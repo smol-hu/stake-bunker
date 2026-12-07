@@ -1,0 +1,11 @@
+name = "lean-bunker"
+version = "0.1.0"
+defaultTargets = ["LeanBunker"]
+
+[[require]]
+name = "lean-svm"
+git = "https://github.com/aeyakovenko/lean-svm"
+rev = "2cf9ab1ce3e8d8af664d78259e9ca67a82a0346b"
+
+[[lean_lib]]
+name = "LeanBunker"
