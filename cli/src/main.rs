@@ -31,7 +31,7 @@ use stake_bunker_cli::{
     stake_acct::{decode_clock, decode_stake_meta, StakeMeta},
     state::{fingerprint, fingerprint_prepared, verify_bunker, BunkerState},
     trust::{self, Basis, Refusal, Trust, DEFAULT_PROGRAM_ID},
-    tx::{bunker_pda, ix_add_key, ix_approve, ix_execute, ix_execute_with_sigs, ix_finalize, ix_init, ix_propose},
+    tx::{bunker_pda, ix_add_key, ix_approve, ix_execute, ix_execute_with_sigs, ix_finalize, ix_init, ix_propose, with_verifier},
     NOTES,
 };
 use stake_bunker_core::{action_hash, approval_message, Action};
@@ -73,6 +73,10 @@ struct Cli {
     /// Acknowledge that --program-id is not the built-in program
     #[arg(long, global = true)]
     custom_program: bool,
+    /// The pinned falcon-verify program, for the lean-bunker build: every instruction to the bunker
+    /// program then carries it as the extra account right after the bunker. Needs --program-id.
+    #[arg(long, global = true)]
+    verifier: Option<Pubkey>,
     /// Trust a bunker you did not create and have no --expect-key for (a bunker handed to you
     /// can freeze your stake forever: compare the key fingerprints first)
     #[arg(long, global = true)]
@@ -278,6 +282,7 @@ type R<T> = Result<T, String>;
 struct Ctx {
     rpc: RpcClient,
     program_id: Pubkey,
+    verifier: Option<Pubkey>,
     payer: Keypair,
     custom_program: bool,
     custom_program_flag: bool,
@@ -310,6 +315,9 @@ fn load_falcon(f: &Path) -> R<FalconKey> {
 
 impl Ctx {
     fn new(cli: &Cli) -> R<Ctx> {
+        if cli.verifier.is_some() && cli.program_id.is_none() {
+            return Err("--verifier is only for a lean-bunker --program-id".into());
+        }
         let url = cli
             .url
             .clone()
@@ -334,6 +342,7 @@ impl Ctx {
             trust_flag: cli.i_trust_this_bunker,
             rpc: RpcClient::new_with_commitment(url, CommitmentConfig::confirmed()),
             program_id,
+            verifier: cli.verifier,
             payer: read_kp(&kp_path)?,
         })
     }
@@ -380,13 +389,22 @@ fn dedup<'a>(payer: &'a Keypair, extra: &[&'a Keypair]) -> Vec<&'a Keypair> {
 }
 
 impl Ctx {
+    /// The one place the lean-bunker verifier account is added: with --verifier, every instruction
+    /// to the bunker program goes through `with_verifier`; all others (stake, budget) are untouched.
+    fn route(&self, ixs: Vec<Instruction>) -> Vec<Instruction> {
+        match &self.verifier {
+            None => ixs,
+            Some(v) => ixs.into_iter().map(|ix| if ix.program_id == self.program_id { with_verifier(ix, v) } else { ix }).collect(),
+        }
+    }
+
     /// Legacy transaction; `cu` adds a ComputeBudget limit instruction first (None: no budget ix).
     fn send(&self, ixs: Vec<Instruction>, cu: Option<u32>, extra: &[&Keypair]) -> R<Signature> {
         let mut all = Vec::new();
         if let Some(cu) = cu {
             all.push(ComputeBudgetInstruction::set_compute_unit_limit(cu));
         }
-        all.extend(ixs);
+        all.extend(self.route(ixs));
         let programs: Vec<Pubkey> = all.iter().map(|i| i.program_id).collect();
         let bh = self.rpc.get_latest_blockhash().map_err(|e| format!("rpc: {e}"))?;
         let signers = dedup(&self.payer, extra);
@@ -404,6 +422,7 @@ impl Ctx {
     /// One v1 transaction (limit 4096 bytes): compute-unit limit and loaded-accounts-data-size
     /// go in the v1 config, there is no ComputeBudget instruction.
     fn send_v1(&self, ixs: Vec<Instruction>, cu: u32, loaded: u32, extra: &[&Keypair]) -> R<Signature> {
+        let ixs = self.route(ixs);
         let programs: Vec<Pubkey> = ixs.iter().map(|i| i.program_id).collect();
         let bh = self.rpc.get_latest_blockhash().map_err(|e| format!("rpc: {e}"))?;
         let msg = v1::Message::try_compile_with_config(

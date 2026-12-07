@@ -7,6 +7,9 @@
 //!   authorize       InstructionError(0, Custom(7))   stake CustodianMissing
 //!   set-lockup      InstructionError(0, MissingRequiredSignature)   (withdraw key in the custodian slot)
 //! Usage: attacker <rpc-url> <fee-payer.json> <stake> <withdraw-key.json> <withdraw|authorize|set-lockup> <other-pubkey>
+//! Optional trailing `--program-id <bunker program> --verifier <falcon-verify>` (lean-bunker build): any
+//! instruction to that program gets the verifier inserted (`with_verifier`); the direct stake attacks
+//! above do not go to the bunker program and are sent unchanged.
 //! Output: line 1 = signature, line 2 = the on-chain error.
 use solana_instruction::error::InstructionError;
 use solana_keypair::read_keypair_file;
@@ -19,12 +22,27 @@ use solana_stake_interface::{
     state::StakeAuthorize,
 };
 use solana_transaction::Transaction;
+use stake_bunker_cli::tx::with_verifier;
 use solana_transaction_error::TransactionError;
 
 fn main() {
-    let a: Vec<String> = std::env::args().collect();
+    let mut a: Vec<String> = std::env::args().collect();
+    let mut flag = |name: &str| -> Option<Pubkey> {
+        let i = a.iter().position(|x| x == name)?;
+        let v = a.get(i + 1).and_then(|v| v.parse().ok()).unwrap_or_else(|| {
+            eprintln!("{name} needs a pubkey");
+            std::process::exit(2);
+        });
+        a.drain(i..i + 2);
+        Some(v)
+    };
+    let (program_id, verifier) = (flag("--program-id"), flag("--verifier"));
+    if verifier.is_some() && program_id.is_none() {
+        eprintln!("--verifier is only for a lean-bunker --program-id");
+        std::process::exit(2);
+    }
     if a.len() != 7 {
-        eprintln!("usage: attacker <rpc-url> <fee-payer.json> <stake> <withdraw-key.json> <withdraw|authorize|set-lockup> <other-pubkey>");
+        eprintln!("usage: attacker <rpc-url> <fee-payer.json> <stake> <withdraw-key.json> <withdraw|authorize|set-lockup> <other-pubkey> [--program-id <bunker program> --verifier <falcon-verify>]");
         std::process::exit(2);
     }
     let rpc = RpcClient::new(a[1].clone());
@@ -50,6 +68,11 @@ fn main() {
             eprintln!("unknown attack {other}");
             std::process::exit(2);
         }
+    };
+    // only instructions to the bunker program get the verifier; these stake attacks never do
+    let ix = match (program_id, verifier) {
+        (Some(p), Some(v)) if ix.program_id == p => with_verifier(ix, &v),
+        _ => ix,
     };
     let bh = rpc.get_latest_blockhash().unwrap();
     let tx = Transaction::new_signed_with_payer(&[ix], Some(&payer.pubkey()), &[&payer, &w], bh);

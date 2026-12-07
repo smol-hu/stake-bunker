@@ -81,3 +81,22 @@ fn keygen_writes_secret_0600() {
     assert_eq!(std::fs::metadata(&f).unwrap().permissions().mode() & 0o777, 0o600);
     let _ = std::fs::remove_dir_all(&d);
 }
+
+#[test]
+fn help_lists_verifier() {
+    for args in [&[][..], &["status"], &["execute"]] {
+        let h = help(args);
+        assert!(h.contains("--verifier"), "{args:?}: {h}");
+    }
+}
+
+#[test]
+fn verifier_needs_program_id() {
+    let o = Command::new(env!("CARGO_BIN_EXE_bunker"))
+        .env_remove("BUNKER_PROGRAM_ID")
+        .args(["--verifier", "11111111111111111111111111111111", "status", "--bunker", "11111111111111111111111111111111"])
+        .output()
+        .unwrap();
+    let e = String::from_utf8_lossy(&o.stderr);
+    assert!(!o.status.success() && e.contains("--verifier is only for a lean-bunker --program-id"), "{e}");
+}
