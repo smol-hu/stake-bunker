@@ -1,0 +1,76 @@
+/-
+  LeanBunker.Proofs.Assumptions — every hypothesis the layer-② proofs rely on that the program
+  itself does not check at run time, in one place, each with a one-line justification.
+
+  Two kinds:
+  * deployment / cryptographic assumptions that no theorem here can state over lean-svm (its
+    CPI model has no callee return data, and a program's code is outside the model): recorded
+    as `Assumption` entries (`entries` below), NOT used as Lean hypotheses and NOT discharged;
+  * hypotheses that do appear in theorem statements: named `Prop`s, each with its justification.
+    A theorem that takes one of these as an argument holds only where it holds.
+
+  Nothing here is a Lean `axiom`; the census checks that.
+-/
+import LeanBunker.Model.Step
+import LeanSVM
+
+open LeanSVM
+
+namespace LeanBunker.Proofs.Assumptions
+
+/-- A recorded assumption: what is assumed, why, and whether anything discharges it. -/
+structure Assumption where
+  name : String
+  statement : String
+  justification : String
+  discharged : Bool
+
+/-- **Deployment (mandatory, not discharged).** -/
+def verifier_program_is_falcon_verify : Assumption where
+  name := "verifier_program_is_falcon_verify"
+  statement := "The code at VERIFIER_ID is falcon-verify at the recorded sha256 and is not \
+    upgraded."
+  justification := "Nothing on chain enforces it: the devnet deploy is upgradeable, and lean-svm \
+    models a CPI's callee as an arbitrary handler without return data, so the proofs show only \
+    that the bunker CALLS VERIFIER_ID and CHECKS what it reads back, never what VERIFIER_ID runs."
+  discharged := false
+
+/-- **Cryptographic (I6).** -/
+def falcon_signature_bound_to_nonce : Assumption where
+  name := "falcon_signature_bound_to_nonce"
+  statement := "A Falcon signature accepted for (key, nonce, hash) is accepted at no other nonce \
+    (the `honly` hypothesis of Model.I6_no_signature_across_executions, as `SigOnlyAt` below)."
+  justification := "The signed approval message contains the nonce, so another nonce means another \
+    message; accepting it would be a Falcon forgery (EUF-CMA), which is assumed infeasible."
+  discharged := false
+
+/-- **Runtime memory layout (lean-svm does not model it).** -/
+def accounts_above_stack : Assumption where
+  name := "accounts_above_stack"
+  statement := "Account data (from ACC_MEM_LO = 0x400000000) lies above every stack address, and \
+    no 32-byte key region wraps past 2^64 (hypotheses `hlo`, `hnw` of the VerifierPin theorems)."
+  justification := "Agave maps the input region at 0x400000000 and the stack at 0x200000000; \
+    lean-svm's flat memory has no regions, so the proofs take the ordering as a hypothesis."
+  discharged := false
+
+/-- **Runtime stack bound (lean-svm does not model it).** -/
+def stack_has_room : Assumption where
+  name := "stack_has_room"
+  statement := "When a function allocates n stack bytes, the stack pointer is at least n \
+    (hypotheses `hsp`: 1896 for cpiVerify, 976 for cpiPrepare)."
+  justification := "On Agave an SBF stack overflow aborts the transaction (no effect); lean-svm's \
+    stackAlloc subtracts with wraparound, so the proofs exclude the wrap by hypothesis."
+  discharged := false
+
+/-- Every recorded assumption, for the docs and the report. -/
+def entries : List Assumption :=
+  [verifier_program_is_falcon_verify, falcon_signature_bound_to_nonce, accounts_above_stack,
+    stack_has_room]
+
+/-- The I6 hypothesis `honly`, named: the oracle accepts `σ` for key `k` and hash `hash` only at
+    nonce `N`. Justification: `falcon_signature_bound_to_nonce`. -/
+def SigOnlyAt {T : Model.Sorts} (o : Model.Oracle T) (k : T.Key) (hash : T.Hash) (σ : T.Sig)
+    (N : Nat) : Prop :=
+  ∀ n, o.valid k n hash σ = .ok true → n = N
+
+end LeanBunker.Proofs.Assumptions

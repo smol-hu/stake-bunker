@@ -28,6 +28,12 @@
       119 bytes);
     - runtime faults outside the program's control (compute budget, memory access).
     Within the model, `step` makes every other check in the real handlers' order.
+  * Bitmaps and flags are abstracted: `present` / `approvals` are `Slot → Bool` (bits 0..2 of a
+    byte) and `finalized` / `pending` are `Bool` (a 0/1 byte). Bits 3..7 of the bitmap bytes and
+    flag bytes other than 0 and 1 are not represented. Any refinement relation from the real
+    3192-byte account to `State` must require bits 3..7 of both bitmaps to be clear and each
+    flag byte to be 0 or 1 (the program only ever writes such values, from a zeroed account);
+    nothing is claimed about accounts violating that.
 -/
 import LeanBunker.Errors
 

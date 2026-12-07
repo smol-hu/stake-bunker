@@ -177,7 +177,10 @@ theorem trace_nonce_monotone (o : Oracle T) (s : State T) (tr : List (Instr T)) 
     or an Approve of pending `hash` naming a slot that holds `k`, or an ExecuteWithSigs for an
     action hashing to `hash` with an entry `(slot holding k, σ)`, fails. Together with I8
     (an execution clears every approval bit) a signature never contributes to two
-    executions. -/
+    executions. The hypothesis `honly` (named `Proofs.Assumptions.SigOnlyAt`) is a cryptographic
+    assumption, not something the program checks: it is recorded, with its justification, as
+    `Proofs.Assumptions.falcon_signature_bound_to_nonce` (the signed message includes the nonce;
+    accepting the signature at another nonce would be a Falcon forgery). -/
 theorem I6_no_signature_across_executions (o : Oracle T) (s s1 : State T) (x : Instr T)
     (hx : x.isExecution = true) (hex : step o s x = .ok s1) (tr : List (Instr T))
     (k : T.Key) (hash : T.Hash) (σ : T.Sig)
@@ -223,7 +226,10 @@ theorem I6_no_signature_across_executions (o : Oracle T) (s s1 : State T) (x : I
     after ANY sequence of non-execution transactions (Propose and Approve by any party with any
     signatures, re-landed or not, and AddKey/Finalize attempts), with the same result except for
     the two fields those transactions may have changed and the execution does not write
-    (`pending_hash`, `proposal_nonce`). -/
+    (`pending_hash`, `proposal_nonce`). The external context `ctx` (the stake accounts and
+    chain state the action's CPI sees, `Oracle.cpi`'s input) is held FIXED: the statement says
+    nothing about an interleaving that also changes the stake chain state, under which the
+    stake CPI itself may fail. -/
 theorem I8_oneshot_survives_interleaving (o : Oracle T) (s s' : State T)
     (entries : List (Nat × T.Sig)) (action : T.Bytes) (ctx : T.Ctx)
     (h : step o s (.executeWithSigs entries action ctx) = .ok s')

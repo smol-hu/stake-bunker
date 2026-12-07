@@ -11,8 +11,11 @@
      (as `#print axioms` computes them; this catches `sorryAx` from an unfinished proof, the
      `ofReduceBool` of compiled evaluation, `trustCompiler`, and any declared axiom, which
      depends on itself);
-  3. the headline theorems (last name component `I<digit>...` or `trace_...`) in those modules
-     are EXACTLY `expectedHeadline`: none missing, none extra.
+  3. the headline theorems (last name component `I<digit>...` or `trace_...`, or any theorem
+     declared directly in namespace `LeanBunker.Proofs`; helper lemmas live in sub-namespaces)
+     in those modules are EXACTLY `expectedHeadline`: none missing, none extra.
+  It also fails if it finds no source file at all (it walks `LeanBunker/` relative to the
+  current directory, so it must be run from `lean/`).
   It prints one `AXIOMS` line per headline theorem and a summary line.
 
   To add theorems (Task 9's `Proofs/`): import the module from `LeanBunker.lean` and add the
@@ -54,13 +57,14 @@ def expectedHeadline : List Name := [
   `LeanBunker.Model.trace_invariants
 ]
 
-/-- Whether `n` is a headline theorem name: last component `I<digit>...` or `trace_...`. -/
+/-- Whether `n` is a headline theorem name: last component `I<digit>...` or `trace_...`, or
+    declared directly in `LeanBunker.Proofs` (the layer-② theorems). -/
 def isHeadline (n : Name) : Bool :=
   match n with
-  | .str _ s =>
+  | .str p s =>
     (match s.toList with
      | 'I' :: c :: _ => c.isDigit
-     | _ => false) || s.startsWith "trace_"
+     | _ => false) || s.startsWith "trace_" || p == `LeanBunker.Proofs
   | _ => false
 
 /-- The module name of a `.lean` file path relative to `lean/` (`LeanBunker/Model/Step.lean` ↦
@@ -87,6 +91,9 @@ elab "#axiom_census" : command => do
         unless imported.contains m do
           bad := bad + 1
           logError m!"NOT IMPORTED {m} ({f}): import it from LeanBunker.lean"
+  if nFiles == 0 then
+    bad := bad + 1
+    logError m!"NO SOURCE FILES found under LeanBunker/ (run from lean/)"
   -- 2. every declaration of a LeanBunker.* module
   let inLib (n : Name) : Bool :=
     match env.getModuleIdxFor? n with
