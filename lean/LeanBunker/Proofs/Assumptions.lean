@@ -48,7 +48,8 @@ def falcon_signature_bound_to_nonce : Assumption where
 def accounts_above_stack : Assumption where
   name := "accounts_above_stack"
   statement := "Account data (from ACC_MEM_LO = 0x400000000) lies above every stack address, and \
-    no 32-byte key region wraps past 2^64 (hypotheses `hlo`, `hnw` of the VerifierPin theorems)."
+    no region the proofs read wraps past 2^64 (hypotheses `hlo`, `hnw` of VerifierPin; `hv`, \
+    `hd`, `hn`, `hp` and their no-wrap companions of Custody and Nonce)."
   justification := "Agave maps the input region at 0x400000000 and the stack at 0x200000000; \
     lean-svm's flat memory has no regions, so the proofs take the ordering as a hypothesis."
   discharged := false
@@ -57,15 +58,23 @@ def accounts_above_stack : Assumption where
 def stack_has_room : Assumption where
   name := "stack_has_room"
   statement := "When a function allocates n stack bytes, the stack pointer is at least n \
-    (hypotheses `hsp`: 1896 for cpiVerify, 976 for cpiPrepare)."
+    (hypotheses `hsp`: 1896 for cpiVerify, 976 for cpiPrepare, 168 for the Custody \
+    theorems, 776 for execute_success_bumps_nonce)."
   justification := "On Agave an SBF stack overflow aborts the transaction (no effect); lean-svm's \
     stackAlloc subtracts with wraparound, so the proofs exclude the wrap by hypothesis."
+  discharged := false
+
+/-- **Runtime ownership rule (as a hypothesis on the CPI handler).** -/
+def callee_cannot_write_bunker : Assumption where
+  name := "callee_cannot_write_bunker"
+  statement := "Every CPI callee (the state's cpiHandler) proposes no change to the bunker's nonce     bytes (hypothesis `hcallee` of execute_success_bumps_nonce)."
+  justification := "The bunker is owned by this program, and Agave lets a callee change only data     of accounts it owns; lean-svm enforces that rule by address windows, which exclude the bunker     only if account regions do not overlap, and its flat memory does not guarantee that."
   discharged := false
 
 /-- Every recorded assumption, for the docs and the report. -/
 def entries : List Assumption :=
   [verifier_program_is_falcon_verify, falcon_signature_bound_to_nonce, accounts_above_stack,
-    stack_has_room]
+    stack_has_room, callee_cannot_write_bunker]
 
 /-- The I6 hypothesis `honly`, named: the oracle accepts `σ` for key `k` and hash `hash` only at
     nonce `N`. Justification: `falcon_signature_bound_to_nonce`. -/

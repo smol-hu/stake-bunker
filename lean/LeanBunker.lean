@@ -20,3 +20,5 @@ import LeanBunker.Proofs.Basic
 import LeanBunker.Proofs.Assumptions
 import LeanBunker.Proofs.VerifierPin
 import LeanBunker.Proofs.VerifierPinWitness
+import LeanBunker.Proofs.Frames
+import LeanBunker.Proofs.Custody

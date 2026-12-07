@@ -63,7 +63,11 @@ def expectedHeadline : List Name := [
   `LeanBunker.Proofs.cpiVerify_true_only_after_checks,
   -- Proofs/VerifierPinWitness.lean
   `LeanBunker.Proofs.cpiVerify_reaches_verifier_cpi,
-  `LeanBunker.Proofs.cpiPrepare_reaches_verifier_cpi
+  `LeanBunker.Proofs.cpiPrepare_reaches_verifier_cpi,
+  -- Proofs/Custody.lean
+  `LeanBunker.Proofs.execute_no_cpi_unless_authorized,
+  `LeanBunker.Proofs.executeWithSigs_no_cpi_below_threshold,
+  `LeanBunker.Proofs.stake_cpi_only_after_quorum
 ]
 
 /-- Whether `n` is a headline theorem name: last component `I<digit>...` or `trace_...`, or
