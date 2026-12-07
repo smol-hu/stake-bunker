@@ -4,5 +4,8 @@ import LeanBunker.Accounts
 import LeanBunker.State
 import LeanBunker.Signer
 import LeanBunker.Verifier
+import LeanBunker.Message
 import LeanBunker.Handlers.Setup
+import LeanBunker.Handlers.Vote
 import LeanBunker.Entrypoint
+import LeanBunker.Testing.FakeVerifier

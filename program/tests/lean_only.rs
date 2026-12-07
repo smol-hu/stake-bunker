@@ -5,8 +5,8 @@
 
 mod common;
 
-use common::{load_program, variant, Harness, Variant, PROGRAM_ID};
-use solana_instruction::{error::InstructionError, AccountMeta};
+use common::{budget, load_program, variant, Harness, Variant, PROGRAM_ID};
+use solana_instruction::{error::InstructionError, AccountMeta, Instruction};
 use solana_keypair::Keypair;
 use solana_message::Message;
 use solana_pubkey::Pubkey;
@@ -15,10 +15,13 @@ use solana_transaction::Transaction;
 use solana_transaction_error::TransactionError;
 use stake_bunker_cli::{
     falcon_keys::FalconKey,
-    tx::{bunker_pda, ix_add_key, ix_finalize, ix_init, with_verifier, LEAN_VERIFIER_ID},
+    tx::{bunker_pda, ix_add_key, ix_approve, ix_finalize, ix_init, ix_propose, with_verifier, LEAN_VERIFIER_ID},
 };
+use stake_bunker_core::approval_message;
+use stake_bunker_program::BunkerError;
 
 const ID: [u8; 32] = [43; 32];
+const HASH: [u8; 32] = [5; 32];
 
 /// `None` (the test passes trivially) unless the Lean variant is selected.
 fn lean() -> Option<Harness> {
@@ -73,33 +76,138 @@ fn undecodable_key_with_good_header_is_bad_pubkey() {
     assert_eq!(bunker_data(&h, &me)[5], 0, "key_present");
 }
 
-/// The account after the bunker must be the pinned `falcon-verify`: the same program
-/// deployed at another address, or any other program, is refused before any CPI.
-#[test]
+/// Under Lean, `plain` (no verifier account) must be refused with the verifier slot `at` empty
+/// (`NotEnoughAccountKeys`) or holding any of `fakes` (`IncorrectProgramId`), leaving the bunker
+/// unchanged; with the pinned verifier in that slot it must succeed. Propose and Approve get the
+/// 400k compute budget (Falcon verify); AddKey goes alone (its transaction is at the size limit).
 #[allow(deprecated)] // `NotEnoughAccountKeys` is what the runtime reports for that ProgramError
+fn only_the_pinned_verifier(h: &mut Harness, me: &Keypair, plain: &Instruction, at: usize, signers: &[&Keypair], fakes: &[Pubkey]) {
+    let what = plain.data[0];
+    let send = |h: &mut Harness, ix: Instruction| {
+        let ixs = if what == 1 { vec![ix] } else { vec![budget(), ix] };
+        h.send_raw(&ixs, signers)
+    };
+    let before = bunker_data(h, me);
+    for fake in fakes {
+        let mut ix = plain.clone();
+        ix.accounts.insert(at, AccountMeta::new_readonly(*fake, false));
+        assert_eq!(err(send(h, ix)), InstructionError::IncorrectProgramId, "tag {what}, verifier {fake}");
+    }
+    assert_eq!(err(send(h, plain.clone())), InstructionError::NotEnoughAccountKeys, "tag {what}");
+    assert_eq!(bunker_data(h, me), before, "tag {what}");
+
+    // the pinned verifier in the same slot works
+    let mut ix = plain.clone();
+    ix.accounts.insert(at, AccountMeta::new_readonly(LEAN_VERIFIER_ID, false));
+    send(h, ix).unwrap_or_else(|e| panic!("tag {what} with the pinned verifier: {e:?}"));
+}
+
+/// The account after the bunker must be the pinned `falcon-verify`: the same program
+/// deployed at another address, or any other program, is refused before any CPI. Checked for
+/// AddKey (verifier third), Propose and Approve (verifier second).
+#[test]
 fn verifier_must_be_the_pinned_program() {
     let Some(mut h) = lean() else { return };
     let other = Pubkey::new_unique();
     load_program(&mut h.svm, other, "falcon_verify.so", "cargo build-sbf --manifest-path verifier/Cargo.toml");
+    let fakes = [other, solana_sdk_ids::system_program::ID];
     let me = Keypair::new();
-    init(&mut h, &me, 1);
-    let before = bunker_data(&h, &me);
-    let raw = FalconKey::generate().pk;
-    let plain = ix_add_key(&PROGRAM_ID, &me.pubkey(), &ID, 0, &raw);
+    let keys = [FalconKey::generate(), FalconKey::generate()];
+    init(&mut h, &me, 2);
 
-    for fake in [other, solana_sdk_ids::system_program::ID] {
-        let mut ix = plain.clone();
-        ix.accounts.insert(2, AccountMeta::new_readonly(fake, false));
-        assert_eq!(err(h.send_raw(&[ix], &[&me])), InstructionError::IncorrectProgramId, "verifier {fake}");
+    let ix = ix_add_key(&PROGRAM_ID, &me.pubkey(), &ID, 0, &keys[0].pk);
+    only_the_pinned_verifier(&mut h, &me, &ix, 2, &[&me], &fakes);
+    assert_eq!(bunker_data(&h, &me)[5], 0b01, "key_present");
+    add(&mut h, &me, 1, &keys[1].pk).expect("add key 1");
+    h.send(&[ix_finalize(&PROGRAM_ID, &me.pubkey(), &ID)], &[&me]).expect("finalize");
+
+    let bunker = bunker_pda(&PROGRAM_ID, &me.pubkey(), &ID).0;
+    let msg = approval_message(PROGRAM_ID.as_array(), bunker.as_array(), 0, &HASH);
+    let ix = ix_propose(&PROGRAM_ID, &bunker, &HASH, 0, &keys[0].sign(&msg));
+    only_the_pinned_verifier(&mut h, &me, &ix, 1, &[], &fakes);
+    let d = bunker_data(&h, &me);
+    assert_eq!((d[6], d[7], &d[80..112]), (1, 0b01, &HASH[..]), "pending, approvals, pending_hash");
+
+    let ix = ix_approve(&PROGRAM_ID, &bunker, 1, &keys[1].sign(&msg));
+    only_the_pinned_verifier(&mut h, &me, &ix, 1, &[], &fakes);
+    assert_eq!(bunker_data(&h, &me)[7], 0b11, "approvals");
+}
+
+/// `cpiVerify` accepts only the return data `[1]` (valid) or `[0]` (invalid) from the pinned
+/// verifier. A program at the pinned address that answers anything else (no return data, `[2]`,
+/// two bytes) makes Propose and Approve fail `InvalidAccountData`, never succeed or report
+/// `BadSignature`. `fake_verifier.so` picks its answer from the signature's first byte.
+#[test]
+fn verdict_other_than_one_or_zero_is_refused() {
+    let Some(mut h) = lean() else { return };
+    let me = Keypair::new();
+    init(&mut h, &me, 2);
+    add(&mut h, &me, 0, &FalconKey::generate().pk).expect("add key 0");
+    add(&mut h, &me, 1, &FalconKey::generate().pk).expect("add key 1");
+    h.send(&[ix_finalize(&PROGRAM_ID, &me.pubkey(), &ID)], &[&me]).expect("finalize");
+    let bunker = bunker_pda(&PROGRAM_ID, &me.pubkey(), &ID).0;
+    load_program(
+        &mut h.svm,
+        LEAN_VERIFIER_ID,
+        "fake_verifier.so",
+        "scripts/w bash scripts/build-lean.sh LeanBunker.Testing.FakeVerifier LeanBunker.Testing.FakeVerifier.entrypoint fake_verifier",
+    );
+
+    let before = bunker_data(&h, &me);
+    for mode in [0u8, 1, 2] {
+        let mut sig = [0u8; 666];
+        sig[0] = mode;
+        let ix = ix_propose(&PROGRAM_ID, &bunker, &HASH, 0, &sig);
+        assert_eq!(err(h.send(&[budget(), ix], &[])), InstructionError::InvalidAccountData, "propose, mode {mode}");
     }
-    assert_eq!(err(h.send_raw(&[plain.clone()], &[&me])), InstructionError::NotEnoughAccountKeys);
     assert_eq!(bunker_data(&h, &me), before);
 
-    // the pinned verifier in the same slot works
-    let mut ix = plain;
-    ix.accounts.insert(2, AccountMeta::new_readonly(LEAN_VERIFIER_ID, false));
-    h.send_raw(&[ix], &[&me]).expect("add key with the pinned verifier");
-    assert_eq!(bunker_data(&h, &me)[5], 1, "key_present");
+    // mode 3: the fake says `[1]`, which is how a pending proposal gets here
+    let mut sig = [0u8; 666];
+    sig[0] = 3;
+    h.send(&[budget(), ix_propose(&PROGRAM_ID, &bunker, &HASH, 0, &sig)], &[]).expect("propose, verdict [1]");
+    let before = bunker_data(&h, &me);
+    assert_eq!((before[6], before[7]), (1, 0b01));
+    for mode in [0u8, 1, 2] {
+        let mut sig = [0u8; 666];
+        sig[0] = mode;
+        let ix = ix_approve(&PROGRAM_ID, &bunker, 1, &sig);
+        assert_eq!(err(h.send(&[budget(), ix], &[])), InstructionError::InvalidAccountData, "approve, mode {mode}");
+    }
+    assert_eq!(bunker_data(&h, &me), before);
+}
+
+/// SPEC §6.2 order: `NoPending` and `AlreadyApproved` are decided before the signature is
+/// verified, so a garbage signature still gets those errors (and costs no Verify CPI); the
+/// signature is checked before anything is written.
+#[test]
+fn vote_state_checks_come_before_the_signature() {
+    let Some(mut h) = lean() else { return };
+    let me = Keypair::new();
+    let k = FalconKey::generate();
+    init(&mut h, &me, 2);
+    add(&mut h, &me, 0, &k.pk).expect("add key 0");
+    add(&mut h, &me, 1, &FalconKey::generate().pk).expect("add key 1");
+    h.send(&[ix_finalize(&PROGRAM_ID, &me.pubkey(), &ID)], &[&me]).expect("finalize");
+    let bunker = bunker_pda(&PROGRAM_ID, &me.pubkey(), &ID).0;
+    let junk = [0u8; 666];
+    let is = |e: BunkerError| InstructionError::Custom(e as u32);
+    let vote = |h: &mut Harness, ix: Instruction| h.send(&[budget(), ix], &[]);
+
+    assert_eq!(err(vote(&mut h, ix_approve(&PROGRAM_ID, &bunker, 1, &junk))), is(BunkerError::NoPending));
+    let before = bunker_data(&h, &me);
+    assert_eq!(err(vote(&mut h, ix_propose(&PROGRAM_ID, &bunker, &HASH, 0, &junk))), is(BunkerError::BadSignature));
+    assert_eq!(bunker_data(&h, &me), before);
+
+    let msg = approval_message(PROGRAM_ID.as_array(), bunker.as_array(), 0, &HASH);
+    vote(&mut h, ix_propose(&PROGRAM_ID, &bunker, &HASH, 0, &k.sign(&msg))).expect("propose");
+    assert_eq!(err(vote(&mut h, ix_propose(&PROGRAM_ID, &bunker, &HASH, 0, &junk))), is(BunkerError::AlreadyApproved));
+    assert_eq!(err(vote(&mut h, ix_approve(&PROGRAM_ID, &bunker, 0, &junk))), is(BunkerError::AlreadyApproved));
+    // another hash with a bad signature replaces nothing
+    let before = bunker_data(&h, &me);
+    assert_eq!(err(vote(&mut h, ix_propose(&PROGRAM_ID, &bunker, &[6; 32], 0, &junk))), is(BunkerError::BadSignature));
+    assert_eq!(err(vote(&mut h, ix_approve(&PROGRAM_ID, &bunker, 1, &junk))), is(BunkerError::BadSignature));
+    assert_eq!(bunker_data(&h, &me), before);
 }
 
 /// The verifier account adds 33 bytes to AddKey (key + index); the transaction must still fit

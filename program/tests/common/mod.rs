@@ -197,8 +197,9 @@ impl Harness {
 }
 
 /// `ixs` as the selected variant expects them: under Lean, every instruction to `PROGRAM_ID`
-/// gets the verifier account (`with_verifier`); otherwise unchanged.
-fn for_variant(ixs: &[Instruction]) -> Vec<Instruction> {
+/// gets the verifier account (`with_verifier`); otherwise unchanged. For tests that build and
+/// send a transaction themselves (size and CU measurements).
+pub fn for_variant(ixs: &[Instruction]) -> Vec<Instruction> {
     let lean = variant() == Variant::Lean;
     ixs.iter()
         .cloned()

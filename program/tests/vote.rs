@@ -1,6 +1,6 @@
 mod common;
 
-use common::{Harness, PROGRAM_ID};
+use common::{for_variant, Harness, PROGRAM_ID};
 use solana_instruction::{error::InstructionError, Instruction};
 use solana_keypair::Keypair;
 use solana_message::Message;
@@ -387,7 +387,7 @@ fn approve_tx_size_and_cu() {
     f.propose(hash(1), 0).unwrap();
     let sig = f.keys[1].sign(&f.msg(0, &hash(1)));
     let ix = ix_approve(&PROGRAM_ID, &f.bunker, 1, &sig);
-    let msg = Message::new(&[budget(), ix], Some(&f.h.payer.pubkey()));
+    let msg = Message::new(&for_variant(&[budget(), ix]), Some(&f.h.payer.pubkey()));
     let tx = Transaction::new(&[&f.h.payer], msg, f.h.svm.latest_blockhash());
     let size = bincode_len(&tx);
     assert!(size <= 1232, "approve tx is {size} bytes");
@@ -398,7 +398,7 @@ fn approve_tx_size_and_cu() {
     let mut g = setup(true);
     let sig = g.keys[0].sign(&g.msg(0, &hash(1)));
     let ix = ix_propose(&PROGRAM_ID, &g.bunker, &hash(1), 0, &sig);
-    let msg = Message::new(&[budget(), ix], Some(&g.h.payer.pubkey()));
+    let msg = Message::new(&for_variant(&[budget(), ix]), Some(&g.h.payer.pubkey()));
     let tx = Transaction::new(&[&g.h.payer], msg, g.h.svm.latest_blockhash());
     let psize = bincode_len(&tx);
     let pcu = g.h.svm.send_transaction(tx).expect("propose").compute_units_consumed;
