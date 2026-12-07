@@ -280,6 +280,96 @@ theorem cpiPrepare_pinned (verifier rawPk out : UInt64) (s : SvmState)
     simpa using this
   · exact DependsOnly.of_hfree (by have := keyIs_hfree; hfree) t
 
+open VerifierPin in
+/-- `cpiVerify`'s `true` is used only after the checks on what it read back. If `cpiVerify`
+    returns `true`, then the return data it read after the CPI (`sol_get_return_data`) had
+    reported length 1, its byte was 1, and its program id (the 32 bytes the syscall writes, i.e.
+    `pad32 returnDataProgramId`, read as `keyIs` reads it) was `VERIFIER_ID`.
+
+    In lean-svm's model a CPI does not set return data (`sysInvokeSignedC` changes only memory
+    and the allocation counter), and no other step of `cpiVerify` touches the return-data fields,
+    so the data read is the state's `returnData` / `returnDataProgramId` on entry; the conclusion is
+    stated about those. This is a property of the bunker's code (what it checks before using the
+    verdict), NOT a claim that the verdict came from the verifier program: lean-svm cannot express
+    a callee leaving return data, so nothing here connects the data to `falcon-verify`'s
+    execution. -/
+theorem cpiVerify_true_only_after_checks (verifier pk sig msg msgLen : UInt64) (s s' : SvmState)
+    (hsp : 1896 ≤ s.stackSp.toNat)
+    (h : cpiVerify verifier pk sig msg msgLen s = .ok true s') :
+    UInt64.ofNat s.returnData.length = 1 ∧ s.returnData.head? = some 1 ∧
+      wordsLE (pad32 s.returnDataProgramId) = verifierKey := by
+  unfold cpiVerify at h
+  simp only [bind_ok_iff] at h
+  obtain ⟨buf, s1, h1, _, s2, h2, _, s3, h3, _, s4, h4, _, s5, h5, _, s6, h6, _, s7, h7,
+    rc, s8, h8, _, s9, h9, n, s10, h10, _, s11, h11, b, s12, h12, _, s13, h13, v, s14, h14, h⟩ := h
+  obtain ⟨hbuf, rfl⟩ := (stackAlloc_ok_iff _ _ _ _).mp h1
+  obtain ⟨-, rfl⟩ := (require_ok_iff _ _ _ _ _).mp h2
+  obtain ⟨-, rfl⟩ := (storeU8_ok_iff _ _ _ _ _ _).mp h3
+  have r4 := KeepsRD.memcpy _ _ _ _ _ _ h4
+  have r5 := KeepsRD.memcpy _ _ _ _ _ _ h5
+  have r6 := KeepsRD.memcpy _ _ _ _ _ _ h6
+  have r7 := KeepsRD.writeInstruction _ _ _ _ _ _ _ _ _ h7
+  have r8 := KeepsRD.invoke _ _ _ _ _ _ _ _ h8
+  have rd : s8.returnData = s.returnData := by
+    rw [r8.1, r7.1, r6.1, r5.1, r4.1]; rfl
+  have rdp : s8.returnDataProgramId = s.returnDataProgramId := by
+    rw [r8.2, r7.2, r6.2, r5.2, r4.2]; rfl
+  obtain ⟨-, rfl⟩ := (require_ok_iff _ _ _ _ _).mp h9
+  have hb : buf.toNat + 1896 = s.stackSp.toNat := by
+    rw [hbuf, show ((1896 : UInt64) + 7) &&& 0xFFFFFFFFFFFFFFF8 = 1896 by decide,
+      UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by simpa using hsp))]
+    simp only [UInt64.reduceToNat]; omega
+  have hlt := s.stackSp.toNat_lt
+  have e1856 : (buf + 1856).toNat = buf.toNat + 1856 := toNat_add (by simp; omega)
+  have e1888 : (buf + 1888).toNat = buf.toNat + 1888 := toNat_add (by simp; omega)
+  -- the read-back
+  unfold getReturnData sysGetReturnData at h10
+  rw [rd, rdp] at h10
+  dsimp only at h10
+  split at h10
+  next hz =>
+    -- nothing copied: n is the full length, which must then be 0
+    simp only [SvmStep.ok.injEq] at h10
+    obtain ⟨rfl, rfl⟩ := h10
+    obtain ⟨hn, -⟩ := (require_ok_iff _ _ _ _ _).mp h11
+    have : s.returnData.length = 0 := by
+      have := beq_iff_eq.mp hz; simp at this; simp [this]
+    rw [this] at hn; simp at hn
+  next hz =>
+    split at h10
+    next => cases h10
+    next =>
+      simp only [SvmStep.ok.injEq] at h10
+      obtain ⟨rfl, rfl⟩ := h10
+      obtain ⟨hn, rfl⟩ := (require_ok_iff _ _ _ _ _).mp h11
+      have hpos : 0 < s.returnData.length := by
+        apply Nat.pos_of_ne_zero; intro h0; apply hz; simp [h0]
+      obtain ⟨rfl, hk⟩ := keyIs_ok h12
+      obtain ⟨hbt, rfl⟩ := (require_ok_iff _ _ _ _ _).mp h13
+      obtain ⟨rfl, rfl⟩ := (loadU8_ok_iff _ _ _ _ _).mp h14
+      refine ⟨beq_iff_eq.mp hn, ?_, ?_⟩
+      · -- the verdict byte read is the first return-data byte
+        split at h
+        · rename_i hv
+          have hv' := beq_iff_eq.mp hv
+          have hmin : min (1 : UInt64).toNat s.returnData.length = 1 := by simp; omega
+          rw [hmin] at hv'
+          unfold SvmState.readU8 at hv'
+          rw [u64_add_0, SvmState.writeBytes_mem_outside _ (buf + 1856) _ (buf + 1888)
+            (by rw [pad32_length, e1856]; omega) (by rw [pad32_length, e1856, e1888]; omega)] at hv'
+          have := writeBytes_mem_at s9 (buf + 1888) (s.returnData.take 1)
+            (by simp; omega) 0 (by simp; omega)
+          rw [u64_add_0] at this
+          rw [this] at hv'
+          cases hr : s.returnData with
+          | nil => simp [hr] at hpos
+          | cons x xs => rw [hr] at hv'; simp at hv'; simp [hv']
+        · rw [bind_ok_iff] at h
+          obtain ⟨_, _, _, h⟩ := h
+          simp at h
+      · rw [← readPubkey_writeBytes32 _ (buf + 1856) _ (pad32_length _) (by rw [e1856]; omega)]
+        exact hk.mp hbt
+
 /-- `checkVerifier` (run by every handler that takes the verifier account, before any CPI) passes
     only if the account's key is `VERIFIER_ID`, and changes nothing: it discharges the `hkey`
     hypothesis of `verify_cpi_targets_pinned_verifier` at the point it runs. -/

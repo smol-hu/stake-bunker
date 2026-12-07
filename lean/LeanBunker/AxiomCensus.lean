@@ -60,6 +60,7 @@ def expectedHeadline : List Name := [
   `LeanBunker.Proofs.cpiVerify_pinned,
   `LeanBunker.Proofs.cpiPrepare_pinned,
   `LeanBunker.Proofs.verify_cpi_targets_pinned_verifier,
+  `LeanBunker.Proofs.cpiVerify_true_only_after_checks,
   -- Proofs/VerifierPinWitness.lean
   `LeanBunker.Proofs.cpiVerify_reaches_verifier_cpi,
   `LeanBunker.Proofs.cpiPrepare_reaches_verifier_cpi
