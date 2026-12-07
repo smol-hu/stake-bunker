@@ -4,8 +4,22 @@
 # Fresh keys and a fresh bunker every run, in a temp dir outside the repo.
 # Needs: a funded devnet fee payer (DEPLOYER=<keypair.json>, default: the Solana CLI config's
 # keypair, `solana config get keypair`), about 0.2 SOL per run.
+# VARIANT=lean LEAN_PROGRAM_ID=<id> runs it against a lean-bunker deployment instead (docs/LEAN.md):
+# every CLI call then gets --program-id <id> --custom-program --verifier <VERIFIER_ID>
+# (default: the pinned falcon-verify id). Unset or VARIANT=rust: the built-in Rust program.
 # UNAUDITED. DEVNET ONLY. Do not use with real funds.
 set -euo pipefail
+
+VARIANT=${VARIANT:-rust}
+LEAN_ARGS=()
+case "$VARIANT" in
+  rust) ;;
+  lean)
+    : "${LEAN_PROGRAM_ID:?VARIANT=lean needs LEAN_PROGRAM_ID=<lean-bunker program id>}"
+    LEAN_ARGS=(--program-id "$LEAN_PROGRAM_ID" --custom-program
+      --verifier "${VERIFIER_ID:-7kU2N9ZLbjvFLBUnMD3PLQqsD65TAH8JUyzkz7utDymX}") ;;
+  *) echo "VARIANT must be unset, rust or lean; got $VARIANT" >&2; exit 1 ;;
+esac
 
 CLUSTER=devnet
 DEPLOYER=${DEPLOYER:-$(solana config get keypair | sed 's/^Key Path: *//')}
@@ -28,7 +42,7 @@ STAKE_SOL=${STAKE_SOL:-0.1}
 EXPLORER="https://explorer.solana.com/tx"
 
 sol() { solana -u "$CLUSTER" -k "$DEPLOYER" "$@"; }
-bk()  { "$BUNKER" --url "https://api.devnet.solana.com" --keypair "$DEPLOYER" "$@"; }
+bk()  { "$BUNKER" --url "https://api.devnet.solana.com" --keypair "$DEPLOYER" ${LEAN_ARGS[@]+"${LEAN_ARGS[@]}"} "$@"; }
 link() { echo "$EXPLORER/$1?cluster=$CLUSTER"; }
 say() { printf '\n==== %s\n' "$*"; }
 # record "label<TAB>sig" for every `tx: <sig>` line the CLI printed in $1 (labels in $labels)
@@ -58,6 +72,7 @@ attack() { local label=$1 kind=$2 expect=$3 other=$4
 
 echo "UNAUDITED. DEVNET DEMO ONLY. Do not use with real funds."
 echo "payer: $(sol address)   balance: $(sol balance)   workdir: $T"
+if [ "$VARIANT" = lean ]; then echo "lean-bunker build: ${LEAN_ARGS[*]}"; fi
 
 say "1. keys: three Falcon-512 keys, a stake withdraw key, a recipient"
 for i in 0 1 2; do bk keygen --out "k$i.falcon" | sed 's/^/  /'; done
