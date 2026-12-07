@@ -1,0 +1,28 @@
+[package]
+name = "falcon-verify"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lib]
+name = "falcon_verify"
+crate-type = ["cdylib", "lib"]
+
+[dependencies]
+pinocchio = { version = "0.12", features = ["cpi"] }
+solana-falcon512 = "0.2"
+
+[dev-dependencies]
+litesvm = "0.18"
+solana-keypair = "3"
+solana-signer = "3"
+solana-message = "4"
+solana-transaction = "4"
+solana-transaction-error = "3"
+solana-instruction = "3"
+solana-sdk-ids = "3"
+stake-bunker-cli = { path = "../cli" }
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(target_os, values("solana"))'] }

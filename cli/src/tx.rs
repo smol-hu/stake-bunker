@@ -12,6 +12,9 @@ pub const TAG_APPROVE: u8 = 4;
 pub const TAG_EXECUTE: u8 = 5;
 pub const TAG_EXECUTE_WITH_SIGS: u8 = 6;
 
+/// The stateless `falcon-verify` program the Lean bunker calls over CPI (return data = verdict).
+pub const LEAN_VERIFIER_ID: Pubkey = Pubkey::from_str_const("7kU2N9ZLbjvFLBUnMD3PLQqsD65TAH8JUyzkz7utDymX");
+
 /// The Bunker PDA (also the stake custodian): seeds `[b"bunker", initializer, bunker_id]`.
 /// Binding the initializer stops anyone else from squatting or front-running an id.
 pub fn bunker_pda(program_id: &Pubkey, initializer: &Pubkey, bunker_id: &[u8; 32]) -> (Pubkey, u8) {
