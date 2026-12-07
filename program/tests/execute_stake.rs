@@ -312,7 +312,8 @@ fn sysvars_program_signer_and_writable_checked() {
 fn stake_account_checks_run_in_order() {
     // Every account wrong at once, then fixed one at a time: each step reports the next
     // check in order (stake named, stake writable, recipient named, recipient writable,
-    // clock, stake_history, withdrawer signs, stake program). Pins the order across variants.
+    // clock, stake_history, withdrawer signs, stake program). Pins the order between checks with
+    // DISTINCT errors (checks sharing an error code are not distinguishable), across variants.
     let mut f = setup();
     let stake = f.stake;
     let w = f.w.insecure_clone();

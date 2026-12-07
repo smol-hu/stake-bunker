@@ -83,7 +83,12 @@ fn oneshot_replace_key_with_three_sigs_is_the_largest_shape() {
     assert!(size > LEGACY_LIMIT && size <= V1_LIMIT, "tx size {size}");
     let meta = res.expect("one-shot replace key");
     println!("ONESHOT_REPLACE_KEY_3SIGS tx_bytes={size} cu={}", meta.compute_units_consumed);
-    assert!(meta.compute_units_consumed <= CU_3_SIGS as u64, "cu {}", meta.compute_units_consumed);
+    // CU_3_SIGS (the tx limit) can never fail here; pin a real margin below it instead
+    assert!(
+        meta.compute_units_consumed <= 650_000,
+        "cu {} over 650_000 (observed peak: 604k Lean, 596k Rust; tx limit {CU_3_SIGS})",
+        meta.compute_units_consumed
+    );
     f.keys[2] = fresh;
     // the new key works for a later one-shot (slot 2 signs with the replaced key)
     let a = Action::SetThreshold { threshold: 3 };
