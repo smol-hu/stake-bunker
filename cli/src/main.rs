@@ -313,11 +313,32 @@ fn load_falcon(f: &Path) -> R<FalconKey> {
     FalconKey::load(f).map_err(|e| format!("{}: {e}", f.display()))
 }
 
+/// `--verifier` makes sense only with a lean-bunker deployment's program id: refuse it without
+/// `--program-id`, and with the built-in (Rust) program id, which takes no verifier account.
+fn check_verifier_flag(program_id: Option<&Pubkey>, verifier: Option<&Pubkey>) -> R<()> {
+    match (verifier, program_id) {
+        (Some(_), None) => Err("--verifier is only for a lean-bunker --program-id".into()),
+        (Some(_), Some(p)) if *p == DEFAULT_PROGRAM_ID => Err(format!(
+            "--verifier is only for a lean-bunker --program-id; {DEFAULT_PROGRAM_ID} is the built-in (Rust) program, \
+             which takes no verifier account"
+        )),
+        _ => Ok(()),
+    }
+}
+
+/// The one place the lean-bunker verifier account is added: with a verifier, every instruction
+/// to the bunker program goes through `with_verifier` (the verifier right after the bunker, SPEC
+/// Appendix A); all others (stake, ComputeBudget, system) are untouched.
+fn route(program_id: &Pubkey, verifier: Option<&Pubkey>, ixs: Vec<Instruction>) -> Vec<Instruction> {
+    match verifier {
+        None => ixs,
+        Some(v) => ixs.into_iter().map(|ix| if ix.program_id == *program_id { with_verifier(ix, v) } else { ix }).collect(),
+    }
+}
+
 impl Ctx {
     fn new(cli: &Cli) -> R<Ctx> {
-        if cli.verifier.is_some() && cli.program_id.is_none() {
-            return Err("--verifier is only for a lean-bunker --program-id".into());
-        }
+        check_verifier_flag(cli.program_id.as_ref(), cli.verifier.as_ref())?;
         let url = cli
             .url
             .clone()
@@ -389,13 +410,8 @@ fn dedup<'a>(payer: &'a Keypair, extra: &[&'a Keypair]) -> Vec<&'a Keypair> {
 }
 
 impl Ctx {
-    /// The one place the lean-bunker verifier account is added: with --verifier, every instruction
-    /// to the bunker program goes through `with_verifier`; all others (stake, budget) are untouched.
     fn route(&self, ixs: Vec<Instruction>) -> Vec<Instruction> {
-        match &self.verifier {
-            None => ixs,
-            Some(v) => ixs.into_iter().map(|ix| if ix.program_id == self.program_id { with_verifier(ix, v) } else { ix }).collect(),
-        }
+        route(&self.program_id, self.verifier.as_ref(), ixs)
     }
 
     /// Legacy transaction; `cu` adds a ComputeBudget limit instruction first (None: no budget ix).
@@ -547,7 +563,9 @@ fn cmd_init(ctx: &Ctx, threshold: u8, key_files: &[PathBuf]) -> R<()> {
     ctx.send(vec![ix_init(&ctx.program_id, &me, &me, &id, threshold, n as u8)], None, &[])?;
     for (i, k) in keys.iter().enumerate() {
         // AddKey's transaction is 1,103 bytes of the 1232 limit (measured on devnet, SPEC section 9)
-        // and needs ~46k CU (under the default limit): no ComputeBudget ix.
+        // and needs ~46k CU (under the default limit): no ComputeBudget ix. With --verifier
+        // (lean-bunker) the verifier account adds 33 B, so 1,136 B here (payer = initializer); a
+        // separate payer adds another 96 B (its key and signature) and reaches exactly 1232 B (SPEC Appendix A).
         ctx.send(vec![ix_add_key(&ctx.program_id, &me, &id, i as u8, k)], None, &[])?;
     }
     ctx.send(vec![ix_finalize(&ctx.program_id, &me, &id)], None, &[])?;
@@ -1049,5 +1067,77 @@ fn main() {
     if let Err(e) = run(Cli::parse()) {
         eprintln!("error: {e}");
         std::process::exit(1);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use solana_instruction::AccountMeta;
+    use stake_bunker_cli::tx::LEAN_VERIFIER_ID;
+
+    #[test]
+    fn verifier_flag_needs_a_lean_program_id() {
+        let lean = Pubkey::new_unique();
+        let v = LEAN_VERIFIER_ID;
+        assert!(check_verifier_flag(None, Some(&v)).is_err());
+        let e = check_verifier_flag(Some(&DEFAULT_PROGRAM_ID), Some(&v)).unwrap_err();
+        assert!(e.contains("built-in"), "{e}");
+        assert!(check_verifier_flag(Some(&lean), Some(&v)).is_ok());
+        assert!(check_verifier_flag(None, None).is_ok());
+        assert!(check_verifier_flag(Some(&DEFAULT_PROGRAM_ID), None).is_ok());
+    }
+
+    #[test]
+    fn route_adds_the_verifier_only_to_bunker_instructions() {
+        let p = Pubkey::new_unique();
+        let v = LEAN_VERIFIER_ID;
+        let init = Pubkey::new_unique();
+        let id = [7u8; 32];
+        let bunker = bunker_pda(&p, &init, &id).0;
+        let stake = Pubkey::new_unique();
+        let w = Pubkey::new_unique();
+        let sig = [0u8; 666];
+        let act = Action::SetThreshold { threshold: 2 };
+        let lockup = LockupArgs { unix_timestamp: None, epoch: None, custodian: Some(bunker) };
+        let budget = ComputeBudgetInstruction::set_compute_unit_limit(300_000);
+        let stake_ix = stake_ix::set_lockup(&stake, &lockup, &w);
+        let ixs = vec![
+            budget.clone(),
+            ix_init(&p, &init, &init, &id, 2, 3),
+            ix_add_key(&p, &init, &id, 0, &[9u8; 897]),
+            ix_finalize(&p, &init, &id),
+            ix_propose(&p, &bunker, &[1u8; 32], 0, &sig),
+            ix_approve(&p, &bunker, 1, &sig),
+            ix_execute(&p, &bunker, &act, &[]),
+            ix_execute_with_sigs(&p, &bunker, &act, &[(0, sig), (1, sig)], &[AccountMeta::new(stake, false)]),
+            stake_ix.clone(),
+        ];
+        // without a verifier nothing changes
+        assert_eq!(route(&p, None, ixs.clone()), ixs);
+        let out = route(&p, Some(&v), ixs.clone());
+        assert_eq!(out.len(), ixs.len());
+        // ComputeBudget and stake instructions are untouched, and so are the bunker
+        // instructions that take no verifier (InitBunker, Finalize)
+        for i in [0, 1, 3, 8] {
+            assert_eq!(out[i], ixs[i], "instruction {i} changed");
+        }
+        let verifier = AccountMeta::new_readonly(v, false);
+        // AddKey: initializer, bunker, verifier
+        assert_eq!(out[2].accounts.len(), 3);
+        assert_eq!(out[2].accounts[..2], ixs[2].accounts[..]);
+        assert_eq!(out[2].accounts[2], verifier);
+        // Propose, Approve, Execute, ExecuteWithSigs: bunker, verifier, then the rest
+        for i in 4..8 {
+            assert_eq!(out[i].accounts.len(), ixs[i].accounts.len() + 1, "instruction {i}");
+            assert_eq!(out[i].accounts[0], ixs[i].accounts[0], "instruction {i}");
+            assert_eq!(out[i].accounts[1], verifier, "instruction {i}");
+            assert_eq!(out[i].accounts[2..], ixs[i].accounts[1..], "instruction {i}");
+            assert_eq!(out[i].data, ixs[i].data, "instruction {i}");
+        }
+        // an instruction to the same tags but another program is not the bunker's
+        let other = Pubkey::new_unique();
+        let foreign = ix_approve(&other, &bunker, 0, &sig);
+        assert_eq!(route(&p, Some(&v), vec![foreign.clone()]), vec![foreign]);
     }
 }
