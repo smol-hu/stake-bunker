@@ -1,5 +1,6 @@
 /-
-  LeanBunker.Proofs.Custody — part of item 2 of layer ② (SPEC I10 on the real code):
+  LeanBunker.Proofs.Custody — part of item 2 of layer ② (`docs/LEAN.md` §2; SPEC I10 on the
+  real code):
   Execute reaches no CPI at all (so in particular no stake CPI signed by the bunker) unless its
   quorum and hash checks pass, and ExecuteWithSigs reaches no CPI at all when its entry count is
   below the threshold.

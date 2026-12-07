@@ -276,3 +276,39 @@ The instruction variants are covered too: `AuthorizeChecked`, `AuthorizeWithSeed
 ## 11. Not specified here
 
 The CLI's client-side checks (trust gate for bunkers, danger checks, confirmations) are defense in depth, not part of the on-chain guarantees; see `docs/THREAT_MODEL.md`. The trust assumptions (Falcon verifier, stake program, upgrade authority) are also listed there.
+
+## Appendix A: lean-bunker
+
+lean-bunker is this program written in Lean 4 and compiled with lean-svm ([LEAN.md](LEAN.md)). Sections 1 to 10 apply to it unchanged, except for what this appendix says. Lean code cannot verify Falcon-512 itself, so lean-bunker calls `falcon-verify` (`verifier/`) over CPI. `falcon-verify` takes no accounts and answers through return data. This appendix is normative for the Lean build and does not change the deployed Rust v1 program.
+
+**A.1 The verifier account.** The `falcon-verify` program account sits right after the bunker for tags 1, 3, 4, 5 and 6:
+
+| tag | name | accounts in the Lean build |
+|---|---|---|
+| 0 | InitBunker | unchanged: payer (s,w), initializer (s), bunker (w), system program |
+| 1 | AddKey | initializer (s), bunker (w), **verifier** |
+| 2 | Finalize | unchanged: initializer (s), bunker (w) |
+| 3 | Propose | bunker (w), **verifier** |
+| 4 | Approve | bunker (w), **verifier** |
+| 5 | Execute | bunker (w), **verifier**, then the action's accounts (section 6.3) |
+| 6 | ExecuteWithSigs | bunker (w), **verifier**, then the action's accounts |
+
+The verifier account's address MUST be `VERIFIER_ID = 7kU2N9ZLbjvFLBUnMD3PLQqsD65TAH8JUyzkz7utDymX`; otherwise the instruction fails with `IncorrectProgramId`. The same program deployed at another address is refused too. It need not be writable or a signer.
+- `lean_only::verifier_must_be_the_pinned_program`
+
+**A.2 Check order.** The verifier check runs right after the account-count check and before every state check (owner, layout, address, phase, key index, signature). For tags 1, 3 and 4 the data-length check comes before it; for tags 5 and 6 it comes before the data-length checks. The order matters only when the verifier is wrong and something else is wrong too.
+- `lean_only::verifier_check_precedes_the_state_checks`
+
+**A.3 Verifier answers.** Verify (`[1] ‖ prepared_pk[1024] ‖ sig[666] ‖ msg[119]`) must return exactly `[1]` (valid) or `[0]` (invalid), with return-data program id `VERIFIER_ID`. `[0]` gives the bunker's own `BadSignature`; anything else (no return data, another byte, another length, another program id) fails with `InvalidAccountData`. Prepare (`[0] ‖ raw_pk[897]`) must return the 1024-byte prepared key from `VERIFIER_ID`, or no return data for an undecodable key, which gives `BadPubkey`; any other length or program id fails with `InvalidAccountData`. A failing CPI fails the instruction.
+- `lean_only::verdict_other_than_one_or_zero_is_refused`, `lean_only::undecodable_key_with_good_header_is_bad_pubkey`, `setup::bad_pubkey_header_rejected`, `vote::*` (under `BUNKER_VARIANT=lean`)
+
+**A.4 I13 in the Lean build.** The account counts of tags 1 and 3 to 6 are one more than in section 6: AddKey needs 3 accounts, Propose and Approve 2. Execute and ExecuteWithSigs count the action's accounts after `bunker, verifier`, so they take exactly 8 (Withdraw), 6 (AuthorizeWithdrawer), 4 (SetLockup) or 2 (ReplaceKey, SetThreshold) accounts. Fewer fails with `NotEnoughAccountKeys`, more with `InvalidAccountData`, as in I13. Tags 0 to 4 still ignore extra accounts.
+- `execute_stake::account_count_is_strict`, `execute_oneshot::oneshot_keeps_stake_account_checks` (under `BUNKER_VARIANT=lean`), `lean_only::execute_accounts_are_counted_after_the_verifier`, `lean_only::accounts_beyond_the_parser_capacity_are_ignored`
+
+**A.5 Transaction size.** The verifier account adds 33 bytes to every transaction that carries one of tags 1 or 3 to 6 (a 32-byte key and a 1-byte account index). AddKey with a separate fee payer is then exactly 1,232 bytes, the legacy limit, with no room left. With payer = initializer, as the CLI sends it, it is 1,136 bytes (the 1,103 bytes of section 9 plus 33; computed, not measured on devnet). I24 still holds. The other sizes are in [LEAN.md](LEAN.md#7-measurements).
+- `lean_only::add_key_with_verifier_fits_a_legacy_transaction`, plus the I24 tests under `BUNKER_VARIANT=lean`
+
+**A.6 Error encoding.** The Lean entrypoint returns errors in Rust's `ProgramError` encoding: `Custom(n)` for `n ≠ 0` is `n`, `Custom(0)` (`AlreadyFinalized`) is `0x1_0000_0000`, and the built-in errors use their usual values. The codes of section 8 are unchanged.
+- `lean_only::custom_zero_is_reported_as_an_error`
+
+**A.7 Trust.** The Lean build adds `falcon-verify` and its upgrade authority to the trusted components ([THREAT_MODEL.md](THREAT_MODEL.md#trusted-components)). What is proved about the Lean build, and what is not, is in [LEAN.md](LEAN.md).

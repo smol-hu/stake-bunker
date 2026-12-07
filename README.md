@@ -91,11 +91,30 @@ From landed devnet transactions (full table, explorer links and the run log: [do
 
 The 3-signature one-shot was measured in tests only (about 576k CU, 3,117 bytes). A v1 transaction needs an explicit loaded-accounts-data-size limit; the CLI sets 512 KiB (360,000 was rejected on devnet). The program `.so` is 135,752 bytes.
 
+## Lean build
+
+`lean/` holds a second build of the same program, written in Lean 4 and compiled to sBPF with [lean-svm](https://github.com/aeyakovenko/lean-svm). It calls a small Rust program, `falcon-verify` (`verifier/`), for Falcon verification, so five of the seven instructions carry one extra account (SPEC Appendix A). The same LiteSVM test suite passes against both builds. It is built and tested only; it is not deployed.
+
+Proved in Lean, with the exact scope in [docs/LEAN.md](docs/LEAN.md):
+
+- SPEC invariants I1 to I3, I5 to I8 and I15 to I17, stated about a state-machine model of the program. The model is not proved to match the code.
+- About the handler code itself: the verifier CPIs target only the pinned `falcon-verify` (function-level). Execute makes no CPI unless a proposal is pending, the quorum is met and the hash matches. ExecuteWithSigs makes no CPI with fewer signature entries than the threshold (count only, not validity). A successful Execute bumps the nonce by exactly one, under a stated assumption about the CPI callee.
+
+Not proved: that the code implements the model, signature validity on the one-shot path, the stake CPI's target, and anything about `falcon-verify` itself. The trust base (Lean kernel, parts of lean-svm, `falcon-verify`, the stake program, Agave, upgrade keys) is listed in docs/LEAN.md. The `--certify` build is 21,824 bytes against 135,752 for the Rust `.so`, and needs a few thousand CU more per signature. The 3-signature one-shot, the largest shape, used up to about 604k CU in tests (596k for Rust); the CLI gives it 700k.
+
+```
+bash scripts/build-lean.sh LeanBunker.Entrypoint LeanBunker.Entrypoint.entrypoint lean_bunker --certify
+BUNKER_VARIANT=lean cargo test -p stake-bunker-program
+```
+
+The `bunker` CLI talks to a lean-bunker deployment with `--program-id <id> --custom-program --verifier 7kU2N9ZLbjvFLBUnMD3PLQqsD65TAH8JUyzkz7utDymX`.
+
 ## Documents
 
-- [docs/SPEC.md](docs/SPEC.md): normative specification and invariants I1 to I26, each mapped to tests
+- [docs/SPEC.md](docs/SPEC.md): normative specification and invariants I1 to I26, each mapped to tests; Appendix A for the Lean build
 - [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md): what it blocks, what it does not, trust assumptions, migration path
 - [docs/DEMO.md](docs/DEMO.md): the devnet run, explorer links, measurements
+- [docs/LEAN.md](docs/LEAN.md): the Lean build, what is proved and what is not, trust base, reproducible build, measurements
 
 ## License
 

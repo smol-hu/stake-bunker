@@ -1,6 +1,6 @@
 /-
-  LeanBunker.Proofs.VerifierPin — item 1 of layer ② (design §6): the verify and prepare CPIs
-  target the pinned `falcon-verify` program, and `cpiVerify`'s `true` is used only after the
+  LeanBunker.Proofs.VerifierPin — item 1 of layer ② (`docs/LEAN.md` §2): the verify and prepare
+  CPIs target the pinned `falcon-verify` program, and `cpiVerify`'s `true` is used only after the
   return-data checks.
 -/
 import LeanBunker.Verifier
@@ -383,7 +383,7 @@ theorem checkVerifier_ok {acc : AccountView} {s s' : SvmState} {u : Unit}
   obtain ⟨hb, rfl⟩ := (require_ok_iff _ _ _ _ _).mp h2
   exact ⟨rfl, hk.mp hb⟩
 
-/-- **Item 1 (design §6): the verifier CPIs are pinned.** From any state `s` in which the
+/-- **Item 1 (`docs/LEAN.md` §2): the verifier CPIs are pinned.** From any state `s` in which the
     `verifier` account's key is `VERIFIER_ID` (what `checkVerifier_ok` gives) and lies at or above
     the stack pointer, with stack room for the call's buffer:
     the outcome of `cpiVerify` / `cpiPrepare` (result or error code, and the whole final state

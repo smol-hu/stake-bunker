@@ -1,6 +1,6 @@
 /-
-  LeanBunker.Proofs.Nonce — item 3 of layer ② (SPEC I5 on the real code): a successful Execute
-  consumes exactly one nonce, `readU64 (bunker + 88 + 72)` after = before + 1.
+  LeanBunker.Proofs.Nonce — item 3 of layer ② (`docs/LEAN.md` §2; SPEC I5 on the real code): a
+  successful Execute consumes exactly one nonce, `readU64 (bunker + 88 + 72)` after = before + 1.
 -/
 import LeanBunker.Proofs.Frames
 

@@ -1,7 +1,7 @@
 /-
   LeanBunker.Model.State — the pure state-machine model of the bunker's approval rules
-  (layer ① of `notes/2026-12-07-lean-bunker-design.md` §6): its types, state, instructions and
-  oracles. `Model.Step` gives the transition function, `Model.Theorems` / `Model.Trace` the
+  (layer ①, `docs/LEAN.md` §2): its types, state, instructions and oracles. `Model.Step` gives
+  the transition function, `Model.Theorems` / `Model.Trace` the
   SPEC §10 invariants, `Model.Witness` concrete runs.
 
   What is abstract, and why:
