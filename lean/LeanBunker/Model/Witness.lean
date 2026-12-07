@@ -7,8 +7,10 @@
 
   Concrete world `W`: keys, raw keys, hashes, action bytes and addresses are `Nat`; a signature
   is the triple `(key, nonce, hash)` it signs, and `valid` accepts exactly that triple (a toy
-  unforgeable scheme: only the holder of `k` is supposed to produce `(k, n, h)`). Raw key `0`
-  does not decode; raw key `r` prepares to `r + 100`. `sha` is the identity. Action bytes:
+  unforgeable scheme: only the holder of `k` is supposed to produce `(k, n, h)`); the
+  signature `(7, 7, 7)` makes the verify CPI itself fail (`InvalidAccountData`, as for malformed
+  return data). Raw key `0` does not decode; raw key `7` makes the prepare CPI fail (error code
+  9); raw key `r` otherwise prepares to `r + 100`. `sha` is the identity. Action bytes:
   `1` = a stake action, `2` = SetThreshold 3, `3` = ReplaceKey slot 0 with raw 50, anything else
   is malformed. The context is a `Bool`: whether the stake CPI succeeds.
 -/
@@ -33,8 +35,12 @@ abbrev W : Sorts where
 
 /-- The concrete oracle (see the module doc). -/
 def o : Oracle W where
-  valid k n h σ := decide (σ = ((k, n, h) : Nat × Nat × Nat))
-  prepare r := if r = 0 then none else some ((r : Nat) + 100)
+  valid k n h σ :=
+    if (σ : Nat × Nat × Nat) = (7, 7, 7) then .error (.builtin .invalidAccountData)
+    else .ok (decide (σ = ((k, n, h) : Nat × Nat × Nat)))
+  prepare r :=
+    if (r : Nat) = 7 then .error (.builtin (.other 9))
+    else if (r : Nat) = 0 then .ok none else .ok (some ((r : Nat) + 100))
   sha b := (b : Nat)
   parse b _ :=
     if (b : Nat) = 1 then .ok .stake
@@ -173,8 +179,20 @@ theorem revive :
 /-- I6's hypothesis on a signature ("accepted only at nonce `N`") is satisfiable: slot 0's
     signature over hash 1 made at nonce 0 is accepted at nonce 0 only. -/
 theorem nonvacuous_I6_hypothesis (n : Nat)
-    (h : o.valid (111 : Nat) n (1 : Nat) (sg 111 0 1) = true) : n = 0 := by
+    (h : o.valid (111 : Nat) n (1 : Nat) (sg 111 0 1) = .ok true) : n = 0 := by
   simp [o, sg] at h
   omega
+
+/-- A failing verifier CPI fails the instruction with the CPI's error (not `BadSignature`), on
+    Propose, Approve and ExecuteWithSigs; a failing prepare CPI fails AddKey with its error. -/
+theorem verifier_cpi_failure :
+    errOf (step o sF (.propose (1 : Nat) 0 (7, 7, 7))) =
+      some (.builtin .invalidAccountData) ∧
+    errOf (step o (apply o sF (.propose (1 : Nat) 0 (sg 111 0 1))) (.approve 1 (7, 7, 7))) =
+      some (.builtin .invalidAccountData) ∧
+    errOf (step o sF (.executeWithSigs [(0, sg 111 0 1), (1, (7, 7, 7))] (1 : Nat) true)) =
+      some (.builtin .invalidAccountData) ∧
+    errOf (step o s0 (.addKey (7 : Nat) true 0 (7 : Nat))) = some (.builtin (.other 9)) := by
+  decide +kernel
 
 end LeanBunker.Model.Witness

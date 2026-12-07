@@ -10,13 +10,24 @@
     (`Sorts`). Theorems hold for every choice of them.
   * Every computation the program delegates (Falcon verification over the 119-byte message,
     key decoding/preparation, sha256, strict action decoding and the action's account counts,
-    the stake-program CPI) is an `Oracle` field. Theorems quantify over every oracle and assume
-    nothing about it, except where a statement is explicitly about signatures it accepts.
-  * Not modelled: the account checks that depend only on the transaction and not on the bunker
-    state (verifier program id, writable, owner, 3192-byte layout and discriminator, PDA address,
-    account count of the instruction, instruction data length). A model state stands for a
-    well-formed bunker at its own address; a model instruction for one that passed those checks.
-    Within the model, `step` makes every remaining check in the real handlers' order.
+    the stake-program CPI) is an `Oracle` field. The verifier CPIs and the action tail return
+    `Except Err _`, so their failure paths (a failing CPI, malformed return data) are in the
+    model as the oracle's errors. Theorems quantify over every oracle and assume nothing about
+    it, except where a statement is explicitly about signatures it accepts.
+  * Not modelled:
+    - the checks that depend only on the transaction and not on the bunker state, all of which
+      run before the first state-dependent check of their handler: verifier program id
+      (`IncorrectProgramId`), writable (`InvalidArgument`), owner (`IllegalOwner`), 3192-byte
+      layout and discriminator (`InvalidAccountData`), PDA address (`AccountMismatch`),
+      account count of the instruction (`NotEnoughAccountKeys`), instruction data length
+      (`InvalidInstructionData`; for ExecuteWithSigs `count · 667` bytes). A model state stands
+      for a well-formed bunker at its own address, a model instruction for one that passed them;
+    - InitBunker's account checks and CPIs (`init` keeps only `BadThreshold`);
+    - the `sol_sha256` syscall's error branch (`InvalidArgument`; unreachable for one in-bounds
+      slice) and `cpiVerify`'s `msgLen ≤ 119` check (`InvalidArgument`; the message is always
+      119 bytes);
+    - runtime faults outside the program's control (compute budget, memory access).
+    Within the model, `step` makes every other check in the real handlers' order.
 -/
 import LeanBunker.Errors
 
@@ -120,13 +131,18 @@ def Instr.isExecution {T : Sorts} : Instr T → Bool
   | .executeWithSigs .. => true
   | _ => false
 
-/-- What the program delegates.
-    * `valid k n h σ`: `σ` is a valid Falcon-512 signature by prepared key `k` over
-      `msg(program_id, bunker, n, h)` (SPEC §4; program id and bunker address are fixed for one
-      bunker). Only ever called with the bunker's current nonce `n`.
-    * `prepare r`: header byte `0x09` and the verifier's decode/prepare of raw key `r`
-      (`none` = `BadPubkey`).
-    * `sha b`: `sha256(b)`.
+/-- What the program delegates. The two verifier CPIs return `Except Err _`: `.error e` is the
+    CPI itself failing (Verifier.lean: the verifier's nonzero return code passed through, or
+    `InvalidAccountData` for return data of the wrong length, from another program, or a verdict
+    byte other than 0/1), which fails the instruction with `e`; `.ok _` is a well-formed verdict.
+    * `valid k n h σ`: `cpiVerify` of `σ` by prepared key `k` over `msg(program_id, bunker, n, h)`
+      (SPEC §4; program id and bunker address are fixed for one bunker); `.ok true` = valid,
+      `.ok false` = invalid (`BadSignature`). Only ever called with the bunker's current nonce `n`.
+      (`cpiVerify`'s `msgLen ≤ 119` check cannot fail: the message is always 119 bytes.)
+    * `prepare r`: the `0x09` header check and `cpiPrepare` of raw key `r`; `.ok none` = header
+      wrong or not decodable (`BadPubkey`), `.ok (some k)` = prepared key `k`.
+    * `sha b`: `sha256(b)` (the `sol_sha256` syscall; its error branch is unreachable for one
+      in-bounds slice).
     * `parse b c`: the state-independent part of running action bytes `b` with the rest of the
       transaction `c`, in `runAction` order: known tag, exact account count, strict decoding
       (`InvalidInstructionData`, `NotEnoughAccountKeys`, `InvalidAccountData`).
@@ -134,8 +150,8 @@ def Instr.isExecution {T : Sorts} : Instr T → Bool
       consumed (`AccountMismatch`, `InvalidArgument`, `WithdrawerIsBunker`,
       `MissingRequiredSignature`, `IncorrectProgramId`, or the stake program's own error). -/
 structure Oracle (T : Sorts) where
-  valid : T.Key → Nat → T.Hash → T.Sig → Bool
-  prepare : T.Raw → Option T.Key
+  valid : T.Key → Nat → T.Hash → T.Sig → Except Err Bool
+  prepare : T.Raw → Except Err (Option T.Key)
   sha : T.Bytes → T.Hash
   parse : T.Bytes → T.Ctx → Except Err (Act T.Raw)
   cpi : T.Bytes → T.Ctx → Except Err Unit

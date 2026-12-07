@@ -181,7 +181,7 @@ theorem trace_nonce_monotone (o : Oracle T) (s : State T) (tr : List (Instr T)) 
 theorem I6_no_signature_across_executions (o : Oracle T) (s s1 : State T) (x : Instr T)
     (hx : x.isExecution = true) (hex : step o s x = .ok s1) (tr : List (Instr T))
     (k : T.Key) (hash : T.Hash) (σ : T.Sig)
-    (honly : ∀ n, o.valid k n hash σ = true → n = s.nonce) :
+    (honly : ∀ n, o.valid k n hash σ = .ok true → n = s.nonce) :
     (∀ idx (hi : idx < 3), (runs o s1 tr).keys ⟨idx, hi⟩ = k →
       succeeds o (runs o s1 tr) (.propose hash idx σ) = false) ∧
     (∀ idx (hi : idx < 3), (runs o s1 tr).keys ⟨idx, hi⟩ = k →

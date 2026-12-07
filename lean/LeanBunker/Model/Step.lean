@@ -43,8 +43,9 @@ def checkKeyIndex (s : State T) (index : Nat) : Except Err Slot :=
     every other present slot (`DuplicateKey`). Returns the prepared key. -/
 def installKey (o : Oracle T) (s : State T) (i : Slot) (raw : T.Raw) : Except Err T.Key :=
   match o.prepare raw with
-  | none => fail .badPubkey
-  | some k =>
+  | .error e => .error e
+  | .ok none => fail .badPubkey
+  | .ok (some k) =>
     if allSlots.any (fun j => decide (j ≠ i) && s.present j && decide (s.keys j = k)) then
       fail .duplicateKey
     else .ok k
@@ -94,8 +95,11 @@ def verifyEntries (o : Oracle T) (s : State T) (h : T.Hash) :
     | .error e => .error e
     | .ok i =>
       if seen i then fail .alreadyApproved
-      else if !o.valid (s.keys i) s.nonce h sig then fail .badSignature
-      else verifyEntries o s h rest (setBit seen i)
+      else
+        match o.valid (s.keys i) s.nonce h sig with
+        | .error e => .error e
+        | .ok false => fail .badSignature
+        | .ok true => verifyEntries o s h rest (setBit seen i)
 
 /-- One instruction. Check order per handler (after the unmodelled account checks):
     * AddKey: `checkSetup`; `index < key_count` (`KeyIndexOutOfRange`); slot empty
@@ -111,7 +115,9 @@ def verifyEntries (o : Oracle T) (s : State T) (h : T.Hash) :
       nonce not `u64::MAX` (`ArithmeticOverflow`); `runAction`.
     * ExecuteWithSigs: finalized; `count ≤ key_count` (`InvalidInstructionData`);
       `count ≥ threshold` (`InsufficientApprovals`); nonce not `u64::MAX`; `verifyEntries`;
-      `runAction`. -/
+      `runAction`.
+    Every signature check (`BadSignature`) and key preparation (`BadPubkey`) can instead fail
+    with the verifier CPI's own error (`Oracle.valid` / `Oracle.prepare` returning `.error`). -/
 def step (o : Oracle T) (s : State T) : Instr T → Except Err (State T)
   | .addKey caller signs index raw =>
     match checkSetup s caller signs with
@@ -142,12 +148,16 @@ def step (o : Oracle T) (s : State T) : Instr T → Except Err (State T)
       | .ok i =>
         let same := s.pending && decide (s.pendingHash = hash)
         if same && s.approvals i then fail .alreadyApproved
-        else if !o.valid (s.keys i) s.nonce hash sig then fail .badSignature
-        else if same then
-          .ok { s with approvals := setBit s.approvals i, proposalNonce := s.nonce }
         else
-          .ok { s with pending := true, pendingHash := hash, approvals := onlyBit i,
-                       proposalNonce := s.nonce }
+          match o.valid (s.keys i) s.nonce hash sig with
+          | .error e => .error e
+          | .ok false => fail .badSignature
+          | .ok true =>
+            if same then
+              .ok { s with approvals := setBit s.approvals i, proposalNonce := s.nonce }
+            else
+              .ok { s with pending := true, pendingHash := hash, approvals := onlyBit i,
+                           proposalNonce := s.nonce }
   | .approve index sig =>
     if !s.finalized then fail .notFinalized
     else if !s.pending then fail .noPending
@@ -156,8 +166,11 @@ def step (o : Oracle T) (s : State T) : Instr T → Except Err (State T)
       | .error e => .error e
       | .ok i =>
         if s.approvals i then fail .alreadyApproved
-        else if !o.valid (s.keys i) s.nonce s.pendingHash sig then fail .badSignature
-        else .ok { s with approvals := setBit s.approvals i }
+        else
+          match o.valid (s.keys i) s.nonce s.pendingHash sig with
+          | .error e => .error e
+          | .ok false => fail .badSignature
+          | .ok true => .ok { s with approvals := setBit s.approvals i }
   | .execute action ctx =>
     if !s.finalized then fail .notFinalized
     else if !s.pending then fail .noPending

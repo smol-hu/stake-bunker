@@ -54,9 +54,10 @@ theorem checkSetup_ok {s : State T} {c : T.Addr} {sg : Bool} (h : checkSetup s c
 
 theorem installKey_ok {o : Oracle T} {s : State T} {i : Slot} {raw : T.Raw} {k : T.Key}
     (h : installKey o s i raw = .ok k) :
-    o.prepare raw = some k ∧ ∀ j, j ≠ i → s.present j = true → s.keys j ≠ k := by
+    o.prepare raw = .ok (some k) ∧ ∀ j, j ≠ i → s.present j = true → s.keys j ≠ k := by
   unfold installKey at h
   split at h
+  · cases h
   · cases h
   · rename_i k' hk
     split at h
@@ -126,7 +127,7 @@ theorem verifyEntries_ok {o : Oracle T} {s : State T} {hash : T.Hash} :
     ∀ {es : List (Nat × T.Sig)} {seen : Slot → Bool}, verifyEntries o s hash es seen = .ok () →
     (es.map Prod.fst).Nodup ∧ ∀ e ∈ es, ∃ hi : e.1 < 3, e.1 < s.keyCount ∧
       s.present ⟨e.1, hi⟩ = true ∧ seen ⟨e.1, hi⟩ = false ∧
-      o.valid (s.keys ⟨e.1, hi⟩) s.nonce hash e.2 = true
+      o.valid (s.keys ⟨e.1, hi⟩) s.nonce hash e.2 = .ok true
   | [], _, _ => by simp
   | (idx, σ) :: rest, seen, h => by
     simp only [verifyEntries] at h
@@ -139,6 +140,7 @@ theorem verifyEntries_ok {o : Oracle T} {s : State T} {hash : T.Hash} :
       · rename_i hseen
         split at h
         · cases h
+        · cases h
         · rename_i hval
           obtain ⟨hnd, hall⟩ := verifyEntries_ok h
           refine ⟨?_, ?_⟩
@@ -149,7 +151,7 @@ theorem verifyEntries_ok {o : Oracle T} {s : State T} {hash : T.Hash} :
             simp [setBit, this] at hs
           · intro e he
             rcases List.mem_cons.1 he with rfl | he
-            · exact ⟨i.isLt, hk, hp, by simpa using hseen, by simpa using hval⟩
+            · exact ⟨i.isLt, hk, hp, by simpa using hseen, hval⟩
             · obtain ⟨hi', hk', hp', hs, hv⟩ := hall e he
               refine ⟨hi', hk', hp', ?_, hv⟩
               simp only [setBit] at hs
@@ -206,7 +208,7 @@ theorem step_finalize_ok {o : Oracle T} {s s' : State T} {c : T.Addr} {sg : Bool
 theorem step_propose_ok {o : Oracle T} {s s' : State T} {hash : T.Hash} {idx : Nat} {σ : T.Sig}
     (h : step o s (.propose hash idx σ) = .ok s') :
     s.finalized = true ∧ ∃ hi : idx < 3, idx < s.keyCount ∧ s.present ⟨idx, hi⟩ = true ∧
-      o.valid (s.keys ⟨idx, hi⟩) s.nonce hash σ = true ∧
+      o.valid (s.keys ⟨idx, hi⟩) s.nonce hash σ = .ok true ∧
       ((s.pending = true ∧ s.pendingHash = hash ∧ s.approvals ⟨idx, hi⟩ = false ∧
           s' = { s with approvals := setBit s.approvals ⟨idx, hi⟩, proposalNonce := s.nonce }) ∨
        (¬ (s.pending = true ∧ s.pendingHash = hash) ∧
@@ -227,8 +229,9 @@ theorem step_propose_ok {o : Oracle T} {s s' : State T} {hash : T.Hash} {idx : N
       · rename_i hsame
         split at h
         · cases h
+        · cases h
         · rename_i hval
-          refine ⟨by simpa using hval, ?_⟩
+          refine ⟨hval, ?_⟩
           split at h
           · rename_i hs
             cases h
@@ -244,7 +247,7 @@ theorem step_approve_ok {o : Oracle T} {s s' : State T} {idx : Nat} {σ : T.Sig}
     (h : step o s (.approve idx σ) = .ok s') :
     s.finalized = true ∧ s.pending = true ∧ ∃ hi : idx < 3, idx < s.keyCount ∧
       s.present ⟨idx, hi⟩ = true ∧ s.approvals ⟨idx, hi⟩ = false ∧
-      o.valid (s.keys ⟨idx, hi⟩) s.nonce s.pendingHash σ = true ∧
+      o.valid (s.keys ⟨idx, hi⟩) s.nonce s.pendingHash σ = .ok true ∧
       s' = { s with approvals := setBit s.approvals ⟨idx, hi⟩ } := by
   simp only [step] at h
   split at h
@@ -264,9 +267,10 @@ theorem step_approve_ok {o : Oracle T} {s s' : State T} {idx : Nat} {σ : T.Sig}
         · rename_i ha
           split at h
           · cases h
+          · cases h
           · rename_i hval
             cases h
-            exact ⟨by simpa using ha, by simpa using hval, rfl⟩
+            exact ⟨by simpa using ha, hval, rfl⟩
 
 theorem step_execute_ok {o : Oracle T} {s s' : State T} {b : T.Bytes} {c : T.Ctx}
     (h : step o s (.execute b c) = .ok s') :
@@ -342,6 +346,63 @@ theorem distinct_keyChange {s : State T} {ks : Slot → T.Key} {t : Nat} (hd : K
       intro j hj; simp only [setBit]; split <;> simp_all
     exact distinct_set s.present s.keys i k hd hk a b hab (mono a pa) (mono b pb)
 
+/-- What a successful `runAction` did, by the decoded action: a stake action keeps keys and
+    threshold; ReplaceKey stores in its (in-range) slot a prepared key no other present slot
+    holds and keeps the threshold; SetThreshold stores its `t ∈ 1..key_count` and keeps the
+    keys. -/
+def ActEffect (o : Oracle T) (s s' : State T) (a : Act T.Raw) : Prop :=
+  (a = .stake → s'.keys = s.keys ∧ s'.threshold = s.threshold) ∧
+  (∀ idx raw, a = .replaceKey idx raw → s'.threshold = s.threshold ∧
+    ∃ (hi : idx < 3) (k : T.Key), idx < s.keyCount ∧ o.prepare raw = .ok (some k) ∧
+      (∀ j, j ≠ ⟨idx, hi⟩ → s.present j = true → s.keys j ≠ k) ∧
+      s'.keys = setKey s.keys ⟨idx, hi⟩ k) ∧
+  (∀ t, a = .setThreshold t → s'.keys = s.keys ∧ s'.threshold = t ∧ 1 ≤ t ∧ t ≤ s.keyCount)
+
+theorem runAction_spec {o : Oracle T} {s s' : State T} {b : T.Bytes} {c : T.Ctx}
+    (h : runAction o s b c = .ok s') : ∃ a, o.parse b c = .ok a ∧ ActEffect o s s' a := by
+  unfold runAction at h
+  split at h
+  · cases h
+  · rename_i a ha
+    refine ⟨a, ha, ?_⟩
+    split at h
+    · cases h
+    · rename_i s1 hs1
+      have hs' : s'.keys = s1.keys ∧ s'.threshold = s1.threshold := by
+        split at h
+        · split at h
+          · cases h
+          · cases h; exact ⟨rfl, rfl⟩
+        · cases h; exact ⟨rfl, rfl⟩
+      rw [ActEffect, hs'.1, hs'.2]
+      cases a with
+      | stake =>
+        simp only [keyAction] at hs1
+        cases hs1
+        exact ⟨fun _ => ⟨rfl, rfl⟩, fun _ _ he => (by cases he), fun _ he => (by cases he)⟩
+      | setThreshold t =>
+        simp only [keyAction] at hs1
+        split at hs1
+        · cases hs1
+        · rename_i ht
+          cases hs1
+          refine ⟨fun he => (by cases he), fun _ _ he => (by cases he), fun t' he => ?_⟩
+          cases he
+          exact ⟨rfl, rfl, by omega, by omega⟩
+      | replaceKey idx raw =>
+        simp only [keyAction] at hs1
+        split at hs1
+        · rename_i hi
+          split at hs1
+          · rename_i k hk
+            cases hs1
+            obtain ⟨hp, hd⟩ := installKey_ok hk
+            refine ⟨fun he => (by cases he), fun idx' raw' he => ?_, fun _ he => (by cases he)⟩
+            cases he
+            exact ⟨rfl, hi.2, k, hi.1, hp, hd, rfl⟩
+          · cases hs1
+        · cases hs1
+
 /-! ## I1 -/
 
 /-- **I1.** Execute succeeds only on a finalized bunker with a pending proposal whose hash is
@@ -369,7 +430,7 @@ theorem I2_oneshot_needs_threshold_valid_distinct (o : Oracle T) (s s' : State T
     s.finalized = true ∧ s.threshold ≤ entries.length ∧ entries.length ≤ s.keyCount ∧
     (entries.map Prod.fst).Nodup ∧
     ∀ e ∈ entries, ∃ hi : e.1 < 3, e.1 < s.keyCount ∧ s.present ⟨e.1, hi⟩ = true ∧
-      o.valid (s.keys ⟨e.1, hi⟩) s.nonce (o.sha action) e.2 = true := by
+      o.valid (s.keys ⟨e.1, hi⟩) s.nonce (o.sha action) e.2 = .ok true := by
   obtain ⟨hf, hc, ht, -, hv, -⟩ := step_executeWithSigs_ok h
   obtain ⟨hnd, hall⟩ := verifyEntries_ok hv
   refine ⟨hf, ht, hc, hnd, fun e he => ?_⟩
@@ -652,8 +713,8 @@ theorem I16_frozen_after_finalize (o : Oracle T) (s : State T) (hf : s.finalized
 
 /-- **I16 (keys and threshold after Finalize).** On a finalized bunker every successful
     instruction keeps it finalized with the same initializer, key count and present slots, and
-    changes the keys or the threshold only if it is an execution (a quorum-approved ReplaceKey
-    or SetThreshold, by I1/I2). -/
+    a non-execution keeps the keys and the threshold. Which execution changes what:
+    `I16_key_changes_by_action`. -/
 theorem I16_only_executions_change_keys (o : Oracle T) (s s' : State T) (i : Instr T)
     (hf : s.finalized = true) (h : step o s i = .ok s') :
     s'.finalized = true ∧ s'.initializer = s.initializer ∧ s'.keyCount = s.keyCount ∧
@@ -678,6 +739,28 @@ theorem I16_only_executions_change_keys (o : Oracle T) (s s' : State T) (i : Ins
   | executeWithSigs es b c =>
     obtain ⟨ks, t, -, rfl⟩ := runAction_ok (step_executeWithSigs_ok h).2.2.2.2.2
     exact ⟨hf, rfl, rfl, rfl, fun hx => by simp [Instr.isExecution] at hx⟩
+
+/-- **I16 (which execution changes what).** A successful Execute or ExecuteWithSigs of action
+    bytes `b` decoded to `a`: a stake action leaves keys and threshold unchanged; ReplaceKey
+    changes exactly its slot (in range) to the prepared form of its raw key, distinct from every
+    other present key, and leaves the threshold; SetThreshold sets the threshold to its `t`
+    (`1 ≤ t ≤ key_count`) and leaves the keys. With I1/I2 (quorum) and
+    `I16_only_executions_change_keys`: after Finalize, keys and threshold change only through
+    quorum-approved ReplaceKey and SetThreshold. -/
+theorem I16_key_changes_by_action (o : Oracle T) (s s' : State T) (b : T.Bytes) (c : T.Ctx)
+    (x : Instr T) (hx : x = .execute b c ∨ ∃ es, x = .executeWithSigs es b c)
+    (h : step o s x = .ok s') :
+    ∃ a, o.parse b c = .ok a ∧
+      (a = .stake → s'.keys = s.keys ∧ s'.threshold = s.threshold) ∧
+      (∀ idx raw, a = .replaceKey idx raw → s'.threshold = s.threshold ∧
+        ∃ (hi : idx < 3) (k : T.Key), idx < s.keyCount ∧ o.prepare raw = .ok (some k) ∧
+          (∀ j, j ≠ ⟨idx, hi⟩ → s.present j = true → s.keys j ≠ k) ∧
+          s'.keys = setKey s.keys ⟨idx, hi⟩ k) ∧
+      (∀ t, a = .setThreshold t →
+        s'.keys = s.keys ∧ s'.threshold = t ∧ 1 ≤ t ∧ t ≤ s.keyCount) := by
+  rcases hx with rfl | ⟨es, rfl⟩
+  · exact runAction_spec (step_execute_ok h).2.2.2.2.2
+  · exact runAction_spec (step_executeWithSigs_ok h).2.2.2.2.2
 
 /-! ## I17 -/
 
