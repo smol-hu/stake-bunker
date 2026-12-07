@@ -396,6 +396,10 @@ theorem checkVerifier_ok {acc : AccountView} {s s' : SvmState} {u : Unit}
     infos and no signer seeds. (A CPI to another program whose answer were ignored entirely would
     also pass this test; neither function has such a CPI — each makes exactly one, and it is
     `ToVerifier`, see the proof of `cpiVerify_pinned`.)
+    FUNCTION-LEVEL ONLY: `hkey` is what `checkVerifier_ok` gives where `checkVerifier` runs, but
+    the frame from there to the call sites (that the key bytes are still `VERIFIER_ID` when
+    `approve` / `propose` / `addKey` / `executeWithSigs` reach `cpiVerify` / `cpiPrepare`) is NOT
+    proved.
     Non-vacuity: `cpiVerify_reaches_verifier_cpi` / `cpiPrepare_reaches_verifier_cpi` exhibit a
     state where two handlers that differ ONLY on invocations whose program id is `VERIFIER_ID`
     give different outcomes, so the CPI is really reached and really targets `VERIFIER_ID`.

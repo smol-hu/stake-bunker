@@ -111,9 +111,11 @@ open Nonce in
     (`u64` at `bunker + 88 + 72`, the bunker being the first account view) is one more than
     before. Hypotheses: the account views array and the bunker's nonce word lie at or above the
     stack pointer and do not wrap, 776 bytes of stack (`Assumptions.accounts_above_stack`,
-    `Assumptions.stack_has_room`), and the CPI callee (any handler) proposes no change to the
-    bunker's nonce bytes (`Assumptions.callee_cannot_write_bunker`: the bunker is owned by this
-    program, so under Agave's ownership rule no callee may write its data). -/
+    `Assumptions.stack_has_room`), and the ASSUMPTION `hcallee` that the CPI callee model
+    proposes no change to the bunker's nonce bytes (`Assumptions.callee_proposes_no_nonce_change`).
+    `hcallee` is an assumption about callee behaviour, stronger than the Agave ownership rule and
+    not enforced by the runtime (which restricts only which proposed bytes are committed); it
+    excludes an adversarial callee by assumption. Pinning the stake CPI's target is not proved. -/
 theorem execute_success_bumps_nonce (views n ixPtr ixLen progId : UInt64) (s s' : SvmState)
     (hsp : 776 ≤ s.stackSp.toNat)
     (hv : s.stackSp.toNat ≤ views.toNat) (hvw : views.toNat + 8 ≤ 2 ^ 64)

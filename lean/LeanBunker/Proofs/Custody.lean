@@ -1,8 +1,12 @@
 /-
-  LeanBunker.Proofs.Custody — item 2 of layer ② (SPEC I10 on the real code): Execute and
-  ExecuteWithSigs reach no CPI at all (so in particular no stake CPI signed by the bunker) unless
-  their quorum and hash checks pass; the only CPIs either makes before its shared tail
-  `runAction` are ExecuteWithSigs's per-entry signature checks.
+  LeanBunker.Proofs.Custody — part of item 2 of layer ② (SPEC I10 on the real code):
+  Execute reaches no CPI at all (so in particular no stake CPI signed by the bunker) unless its
+  quorum and hash checks pass, and ExecuteWithSigs reaches no CPI at all when its entry count is
+  below the threshold.
+  NOT proved here: that the stake CPI targets `STAKE_PROGRAM_ID` and signs with exactly the
+  bunker's seeds; that ExecuteWithSigs with `count ≥ threshold` reaches `runAction` only after
+  enough VALID signatures (signature validity is not covered); and that the only CPIs
+  ExecuteWithSigs makes before `runAction` are its per-entry verifier CPIs.
 -/
 import LeanBunker.Proofs.Frames
 
@@ -116,8 +120,8 @@ def ExecuteAuthorized (s : SvmState) (views ixPtr ixLen : UInt64) : Prop :=
       readPubkey s (d + OFF_PENDING_HASH)
 
 open Custody in
-/-- **Item 2, Execute half (SPEC I10).** From any state `s` where Execute's authority does NOT
-    hold (`ExecuteAuthorized`), the outcome of `execute` is the same under every CPI handler:
+/-- **Item 2, Execute part (SPEC I10, quorum and hash).** From any state `s` where Execute's
+    authority does NOT hold (`ExecuteAuthorized`), the outcome of `execute` is the same under every CPI handler:
     it reaches no CPI at all, so in particular no stake-program CPI and no bunker PDA signature.
     Hypotheses (layout, `Assumptions.accounts_above_stack` / `stack_has_room`): the views array,
     the bunker's 3192 data bytes and the action bytes lie at or above the stack pointer without
@@ -206,12 +210,13 @@ theorem execute_no_cpi_unless_authorized (views n ixPtr ixLen progId : UInt64) (
 
 
 open Custody in
-/-- **Item 2, ExecuteWithSigs half (SPEC I10).** From any state `s` where the instruction carries
-    fewer signature entries (`count`, the byte after the tag) than the bunker's `threshold`, the
-    outcome of `executeWithSigs` is the same under every CPI handler: it reaches no CPI at all —
-    neither a verifier CPI nor the stake CPI. (With `count ≥ threshold` it CPIs the verifier once
-    per entry in `verifyEntries`, and reaches `runAction`, the only place with a stake CPI, only
-    after `verifyEntries` returned; see `docs/LEAN.md` for what is not proved about that part.)
+/-- **Item 2, ExecuteWithSigs part (SPEC I10, entry count only).** From any state `s` where the
+    instruction carries fewer signature entries (`count`, the byte after the tag) than the
+    bunker's `threshold`, the outcome of `executeWithSigs` is the same under every CPI handler:
+    it reaches no CPI at all — neither a verifier CPI nor the stake CPI. This is about the entry
+    COUNT only: with `count ≥ threshold`, signature validity is NOT proved — no theorem here
+    says that `runAction` (the stake CPI site) is reached only when every entry's verifier CPI
+    answered "valid", nor that the CPIs before it are only verifier CPIs.
     Hypotheses: the bunker's data lies at or above the stack pointer without wrapping, 168 bytes
     of stack. -/
 theorem executeWithSigs_no_cpi_below_threshold (views n ixPtr ixLen progId : UInt64)
@@ -275,36 +280,5 @@ theorem executeWithSigs_no_cpi_below_threshold (views n ixPtr ixLen progId : UIn
   unfold SvmState.readU8 at hlow ⊢
   rw [this]
   exact hlow
-
-
-/-- **Item 2 (SPEC I10, design §6) — what is proved.** Neither Execute nor ExecuteWithSigs
-    reaches ANY CPI — so in particular no stake-program CPI and no use of the bunker PDA's signer
-    seeds — unless its quorum checks pass: Execute needs a pending proposal, `threshold`
-    approvals among present slots and `sha256(action) == pending_hash` (`ExecuteAuthorized`, read
-    from the state the instruction starts in); ExecuteWithSigs needs `count ≥ threshold`.
-    "Reaches no CPI" is `DependsOnly (fun _ _ => False)`: the outcome is identical under every
-    CPI handler. NOT covered here (see `docs/LEAN.md`): that the stake CPI, once reached,
-    targets `STAKE_PROGRAM_ID` and signs with exactly the bunker's seeds; and, for
-    ExecuteWithSigs with `count ≥ threshold`, that `runAction` is reached only when every
-    entry's verifier CPI answered "valid" (by the code's sequencing it runs after
-    `verifyEntries` returns, but no theorem here states it). -/
-theorem stake_cpi_only_after_quorum :
-    (∀ (views n ixPtr ixLen progId : UInt64) (s : SvmState),
-      168 ≤ s.stackSp.toNat →
-      s.stackSp.toNat ≤ views.toNat → views.toNat + 8 ≤ 2 ^ 64 →
-      s.stackSp.toNat ≤ (AccountView.dataPtr (s.readU64 views)).toNat →
-      (AccountView.dataPtr (s.readU64 views)).toNat + 3192 ≤ 2 ^ 64 →
-      s.stackSp.toNat ≤ (ixPtr + 1).toNat →
-      (ixPtr + 1).toNat + (ixLen - 1).toNat ≤ 2 ^ 64 →
-      ¬ ExecuteAuthorized s views ixPtr ixLen →
-      DependsOnly (fun _ _ => False) (Execute.execute views n ixPtr ixLen progId) s) ∧
-    (∀ (views n ixPtr ixLen progId : UInt64) (s : SvmState),
-      168 ≤ s.stackSp.toNat →
-      s.stackSp.toNat ≤ (AccountView.dataPtr (s.readU64 views)).toNat →
-      (AccountView.dataPtr (s.readU64 views)).toNat + 3192 ≤ 2 ^ 64 →
-      (s.readU8 (ixPtr + 1)).toUInt64 <
-        (s.readU8 (AccountView.dataPtr (s.readU64 views) + OFF_THRESHOLD)).toUInt64 →
-      DependsOnly (fun _ _ => False) (Execute.executeWithSigs views n ixPtr ixLen progId) s) :=
-  ⟨execute_no_cpi_unless_authorized, executeWithSigs_no_cpi_below_threshold⟩
 
 end LeanBunker.Proofs

@@ -64,17 +64,24 @@ def stack_has_room : Assumption where
     stackAlloc subtracts with wraparound, so the proofs exclude the wrap by hypothesis."
   discharged := false
 
-/-- **Runtime ownership rule (as a hypothesis on the CPI handler).** -/
-def callee_cannot_write_bunker : Assumption where
-  name := "callee_cannot_write_bunker"
-  statement := "Every CPI callee (the state's cpiHandler) proposes no change to the bunker's nonce     bytes (hypothesis `hcallee` of execute_success_bumps_nonce)."
-  justification := "The bunker is owned by this program, and Agave lets a callee change only data     of accounts it owns; lean-svm enforces that rule by address windows, which exclude the bunker     only if account regions do not overlap, and its flat memory does not guarantee that."
+/-- **ASSUMPTION on callee behaviour (not enforced by the runtime).** -/
+def callee_proposes_no_nonce_change : Assumption where
+  name := "callee_proposes_no_nonce_change"
+  statement := "ASSUMPTION: the CPI callee model (the state's cpiHandler) proposes no change to \
+    the bunker's nonce bytes, for every memory and invocation (hypothesis `hcallee` of \
+    execute_success_bumps_nonce)."
+  justification := "Stronger than the Agave rule, and not enforced: neither Agave nor lean-svm \
+    stops a callee from PROPOSING such a change, they only restrict which proposed bytes are \
+    committed (the callee-writable windows). Agave's ownership rule would keep the bunker's data \
+    out of those windows only for a callee other than the bunker program, i.e. only if the \
+    stake CPI's target is pinned to STAKE_PROGRAM_ID, which is NOT proved. Replacing this with a \
+    window-disjointness hypothesis the runtime does enforce was not done."
   discharged := false
 
 /-- Every recorded assumption, for the docs and the report. -/
 def entries : List Assumption :=
   [verifier_program_is_falcon_verify, falcon_signature_bound_to_nonce, accounts_above_stack,
-    stack_has_room, callee_cannot_write_bunker]
+    stack_has_room, callee_proposes_no_nonce_change]
 
 /-- The I6 hypothesis `honly`, named: the oracle accepts `σ` for key `k` and hash `hash` only at
     nonce `N`. Justification: `falcon_signature_bound_to_nonce`. -/
