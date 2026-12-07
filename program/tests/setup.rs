@@ -96,6 +96,29 @@ fn init_add_finalize_happy_path() {
     }
 }
 
+/// The payer and the initializer are the same key: the transaction lists it once, so the
+/// program sees account 1 as a duplicate of account 0. Setup must work exactly as with two keys.
+#[test]
+fn init_with_payer_as_initializer() {
+    let mut h = Harness::new();
+    let me = Keypair::new();
+    h.airdrop(&me.pubkey(), 1_000_000_000);
+    let ix = ix_init(&PROGRAM_ID, &me.pubkey(), &me.pubkey(), &ID, 2, 3);
+    let init_cu = h.send(&[ix], &[&me]).expect("init with payer = initializer").compute_units_consumed;
+    let mut add_cu = vec![];
+    for i in 0..3u8 {
+        add_cu.push(add(&mut h, &me, i, &raw_key()).expect("add key").compute_units_consumed);
+    }
+    let fin_cu = finalize(&mut h, &me).expect("finalize").compute_units_consumed;
+    println!("CU InitBunker {init_cu}, AddKey {add_cu:?}, Finalize {fin_cu}");
+
+    let data = bunker_data(&h, &me);
+    assert_eq!(data[4], 3, "key_count");
+    let b = Bunker::from_bytes(&data).unwrap();
+    assert_eq!((b.finalized, b.threshold, b.key_present), (1, 2, 0b111));
+    assert_eq!(b.initializer, me.pubkey().to_bytes());
+}
+
 #[test]
 fn finalize_rejects_missing_key() {
     let mut h = Harness::new();

@@ -1,0 +1,31 @@
+/-
+  LeanBunker.Entrypoint — the lean-bunker program: tag dispatch over SPEC §6.
+
+  Build: `scripts/w bash scripts/build-lean.sh LeanBunker.Entrypoint LeanBunker.Entrypoint.entrypoint lean_bunker`
+-/
+import LeanSVM
+import LeanBunker.Accounts
+import LeanBunker.Handlers.Setup
+
+open LeanSVM
+
+namespace LeanBunker.Entrypoint
+
+open LeanBunker
+
+def entrypoint (input : Ptr) : SolanaM Unit := do
+  let views ← stackAlloc (MAX_ACCOUNTS * 8)
+  let (n, ix, progId) ← parseInput input views MAX_ACCOUNTS
+  SolanaM.require (ix.len >= 1) Err.invalidInstructionData
+  let tag ← loadU8 ix.ptr 0
+  if tag == 0 then
+    initBunker views n ix.ptr ix.len progId
+  else if tag == 1 then
+    addKey views n ix.ptr ix.len progId
+  else if tag == 2 then
+    finalize views n ix.ptr ix.len progId
+  else
+    -- 3–6 (Propose, Approve, Execute, ExecuteWithSigs) arrive in later tasks; any other tag is unknown.
+    SolanaM.fail Err.invalidInstructionData
+
+end LeanBunker.Entrypoint

@@ -22,7 +22,8 @@ use stake_bunker_cli::tx::{with_verifier, LEAN_VERIFIER_ID};
 pub const PROGRAM_ID: Pubkey = Pubkey::new_from_array([7u8; 32]);
 
 /// Which bunker binary the tests run against: `BUNKER_VARIANT=lean` selects the Lean build
-/// (`lean_bunker.so`, which calls `falcon-verify` over CPI); anything else, or unset, the Rust one.
+/// (`lean_bunker.so`, which calls `falcon-verify` over CPI); unset or `rust`, the Rust one.
+/// Any other value panics, so a typo never silently tests the wrong binary.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Variant {
     Rust,
@@ -30,9 +31,11 @@ pub enum Variant {
 }
 
 pub fn variant() -> Variant {
-    match std::env::var("BUNKER_VARIANT").as_deref() {
-        Ok("lean") => Variant::Lean,
-        _ => Variant::Rust,
+    match std::env::var("BUNKER_VARIANT") {
+        Err(std::env::VarError::NotPresent) => Variant::Rust,
+        Ok(v) if v == "rust" => Variant::Rust,
+        Ok(v) if v == "lean" => Variant::Lean,
+        other => panic!("BUNKER_VARIANT must be unset, `rust` or `lean`; got {other:?}"),
     }
 }
 

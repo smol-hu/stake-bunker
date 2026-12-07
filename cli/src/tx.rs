@@ -156,13 +156,18 @@ pub fn ix_execute_with_sigs(
 
 /// Lean bunker account list: the `falcon-verify` program account sits right after the
 /// bunker for the instructions that verify signatures (AddKey: index 2; Propose, Approve,
-/// Execute, ExecuteWithSigs: index 1). Other instructions (and empty data) are unchanged.
+/// Execute, ExecuteWithSigs: index 1). Other instructions (and empty data) are unchanged,
+/// and so is an instruction with too few accounts to reach that index (it goes to the
+/// program as is, which rejects it with `NotEnoughAccountKeys`).
 pub fn with_verifier(mut ix: Instruction, verifier: &Pubkey) -> Instruction {
     let at = match ix.data.first() {
         Some(&TAG_ADD_KEY) => 2,
         Some(&(TAG_PROPOSE | TAG_APPROVE | TAG_EXECUTE | TAG_EXECUTE_WITH_SIGS)) => 1,
         _ => return ix,
     };
+    if ix.accounts.len() < at {
+        return ix;
+    }
     ix.accounts.insert(at, AccountMeta::new_readonly(*verifier, false));
     ix
 }
@@ -209,6 +214,15 @@ mod tests {
             ix_finalize(&p, &init, &id),
             Instruction { program_id: p, accounts: vec![AccountMeta::new(bunker, false)], data: vec![] },
         ] {
+            assert_eq!(with_verifier(ix.clone(), &v), ix);
+        }
+
+        // too few accounts to insert at the verifier's index: unchanged, no panic
+        let mut short_add = add.clone();
+        short_add.accounts.truncate(1);
+        let mut no_accounts = ix_approve(&p, &bunker, 1, &sig);
+        no_accounts.accounts.clear();
+        for ix in [short_add, no_accounts] {
             assert_eq!(with_verifier(ix.clone(), &v), ix);
         }
     }
