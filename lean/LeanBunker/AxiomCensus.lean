@@ -18,8 +18,8 @@
   current directory, so it must be run from `lean/`).
   It prints one `AXIOMS` line per headline theorem and a summary line.
 
-  To add theorems (Task 9's `Proofs/`): import the module from `LeanBunker.lean` and add the
-  headline names to `expectedHeadline`.
+  To add theorems (for example a new module under `Proofs/`): import the module from
+  `LeanBunker.lean` and add the headline names to `expectedHeadline`.
 -/
 import Lean
 import LeanBunker

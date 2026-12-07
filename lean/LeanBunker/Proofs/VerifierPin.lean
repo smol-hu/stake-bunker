@@ -283,8 +283,8 @@ theorem cpiPrepare_pinned (verifier rawPk out : UInt64) (s : SvmState)
 open VerifierPin in
 /-- `cpiVerify`'s `true` is used only after the checks on what it read back. If `cpiVerify`
     returns `true`, then the return data it read after the CPI (`sol_get_return_data`) had
-    reported length 1, its byte was 1, and its program id (the 32 bytes the syscall writes, i.e.
-    `pad32 returnDataProgramId`, read as `keyIs` reads it) was `VERIFIER_ID`.
+    length 1 (compared as a u64), its byte was 1, and its program id (the 32 bytes the syscall
+    writes, i.e. `pad32 returnDataProgramId`, read as `keyIs` reads it) was `VERIFIER_ID`.
 
     In lean-svm's model a CPI does not set return data (`sysInvokeSignedC` changes only memory
     and the allocation counter), and no other step of `cpiVerify` touches the return-data fields,

@@ -68,7 +68,7 @@ These theorems are about the `SolanaM` handler functions that lean-svm compiles,
 
 | theorem (`LeanBunker.Proofs.`) | statement in words |
 |---|---|
-| `checkVerifier_ok` | `checkVerifier` (run by every handler that takes the verifier account, before any CPI) passes only if the account's key is `VERIFIER_ID`, and changes nothing. |
+| `checkVerifier_ok` | `checkVerifier` (run by every handler that takes the verifier account, before any CPI; by inspection, not proved) passes only if the account's key is `VERIFIER_ID`, and changes nothing. |
 | `cpiVerify_pinned`, `cpiPrepare_pinned` | If the verifier account's key is `VERIFIER_ID` when `cpiVerify` / `cpiPrepare` is called, every CPI that can affect the outcome is an invocation of `VERIFIER_ID` with no account metas, no account infos and no signer seeds. Hypotheses: the key lies at or above the stack pointer, without wrapping, and there are 1896 / 976 bytes of stack. |
 | `verify_cpi_targets_pinned_verifier` | The two together. **Function-level only:** `checkVerifier_ok` gives the key at the point where `checkVerifier` runs, but the frame from there to the call sites is not proved. That frame is the claim that the key bytes are still `VERIFIER_ID` when `approve`, `propose`, `addKey` and `executeWithSigs` reach `cpiVerify` / `cpiPrepare`. |
 | `cpiVerify_true_only_after_checks` | If `cpiVerify` returns `true`, the return data it read had length 1 (compared as a u64), its byte was 1, and its program id was `VERIFIER_ID`. lean-svm's CPI cannot leave return data, so this is stated about the return data present on entry. It is a property of the bunker's checks, not a proof that the verdict came from `falcon-verify`. |
@@ -109,7 +109,7 @@ In one list:
 - That the verdict comes from `falcon-verify`. lean-svm's CPI model has no callee return data.
 - That `falcon-verify` verifies Falcon-512 correctly, and that the code at `VERIFIER_ID` is `falcon-verify` (assumptions, §4).
 - Anything about the compiled `.so` beyond what lean-svm's `--certify` checks (§5).
-- That Falcon-512 is secure. This build changes nothing about what v1 claims against a quantum attacker: same two factors, same limits ([THREAT_MODEL.md](THREAT_MODEL.md)).
+- That Falcon-512 is secure. Against a quantum attacker the Lean build keeps v1's two factors and limits, and adds one more Ed25519 key to trust: the upgrade key of `falcon-verify`, while it is upgradeable ([THREAT_MODEL.md](THREAT_MODEL.md)).
 - The SPEC invariants not named in §2 (I4, I9, I11 to I14, I18 to I26) have tests, not proofs, as in v1.
 
 ## 4. Assumptions
@@ -152,11 +152,15 @@ bash scripts/setup-lean.sh                         # once: elan, lean-svm (long 
 bash scripts/build-lean.sh LeanBunker.Entrypoint LeanBunker.Entrypoint.entrypoint lean_bunker --certify
 bash scripts/build-lean.sh LeanBunkerTest.FakeVerifier LeanBunkerTest.FakeVerifier.entrypoint fake_verifier   # test fixture
 cargo build-sbf --manifest-path verifier/Cargo.toml         # falcon_verify.so
+cargo build-sbf --manifest-path program/Cargo.toml          # the Rust .so (the Rust side of the suite, and the workspace tests)
 BUNKER_VARIANT=lean cargo test -p stake-bunker-program      # the LiteSVM suite against the Lean build
+cargo test --workspace                                      # the same suite against the Rust build, plus core, CLI, verifier
 bash scripts/check-axioms.sh                                # axiom census of the proofs
 ```
 
-`build-lean.sh` writes `$CARGO_TARGET_DIR/deploy/lean_bunker.so` and prints its sha256. `CARGO_TARGET_DIR` must be set; `scripts/w` sets it to `~/cargo-target/stake-bunker`. Leave out `--certify` for the default (peephole-optimized) build. On Windows, prefix each command with `scripts/w` from Git Bash.
+`build-lean.sh` writes `$CARGO_TARGET_DIR/deploy/lean_bunker.so` (default `target/deploy/`, as for cargo) and prints its sha256; the tests look for every `.so` in the same `deploy/` directory. `scripts/w` sets `CARGO_TARGET_DIR` to `~/cargo-target/stake-bunker`. Leave out `--certify` for the default (peephole-optimized) build. On Windows, prefix each command with `scripts/w` from Git Bash.
+
+To build against a `falcon-verify` deployed at another address, change the pinned id in three places: `VERIFIER_ID` in `lean/LeanBunker/Consts.lean`, `LEAN_VERIFIER_ID` in `cli/src/tx.rs` (also used by the tests), and the `VERIFIER_ID` default in `scripts/devnet-demo.sh`. The shas below are for the pinned id `7kU2N9ZLbjvFLBUnMD3PLQqsD65TAH8JUyzkz7utDymX`.
 
 Each Lean build was run twice from a clean `lean/.lake/build`, and `falcon_verify.so` was built again in an empty target directory. Each pair gave the same bytes:
 
