@@ -94,7 +94,7 @@ The 3-signature one-shot was measured in tests only (about 576k CU, 3,117 bytes)
 
 ## Lean build
 
-`lean/` holds a second build of the same program, written in Lean 4 and compiled to sBPF with [lean-svm](https://github.com/aeyakovenko/lean-svm). It calls a small Rust program, `falcon-verify` (`verifier/`), for Falcon verification, so five of the seven instructions carry one extra account (SPEC Appendix A). The same LiteSVM test suite passes against both builds. It is built and tested only; it is not deployed.
+`lean/` holds a second build of the same program, written in Lean 4 and compiled to sBPF with [lean-svm](https://github.com/aeyakovenko/lean-svm). It calls a small Rust program, `falcon-verify` (`verifier/`), for Falcon verification, so five of the seven instructions carry one extra account (SPEC Appendix A). The same LiteSVM test suite passes against both builds. It is deployed on devnet as `DpYnhiu1auwMJtEYmefkSKDVw82aFmGSMArnG7XzEp55`, with `falcon-verify` at `7kU2N9ZLbjvFLBUnMD3PLQqsD65TAH8JUyzkz7utDymX`, both upgradeable ([demo log](docs/demo-log-lean.txt)).
 
 Proved in Lean, with the exact scope in [docs/LEAN.md](docs/LEAN.md):
 

@@ -1,0 +1,220 @@
+UNAUDITED. DEVNET DEMO ONLY. Do not use with real funds.
+payer: 3gC3o8VGdeD7c6esCbWV6vVurgZBbKCZ4fx9A56gwDxJ   balance: 3.249358675 SOL   workdir: /tmp/bunker-demo.pRDOni
+lean-bunker build: --program-id DpYnhiu1auwMJtEYmefkSKDVw82aFmGSMArnG7XzEp55 --custom-program --verifier 7kU2N9ZLbjvFLBUnMD3PLQqsD65TAH8JUyzkz7utDymX
+
+==== 1. keys: three Falcon-512 keys, a stake withdraw key, a recipient
+  secret key: k0.falcon (keep it private and backed up)
+  public key: k0.falcon.pub
+  fingerprint: d434e48d09212ae7
+  secret key: k1.falcon (keep it private and backed up)
+  public key: k1.falcon.pub
+  fingerprint: f5d5d6e75485364b
+  secret key: k2.falcon (keep it private and backed up)
+  public key: k2.falcon.pub
+  fingerprint: 0319de2f9ba98838
+stake withdraw key: 632GgWDik3c3AM4r9YDuGtBqhsHLxYyKr41xACibUUZH   recipient: 3ZjZqWvjEpXBuDUceg3qvnurLEbAgVieu12Lw7Q833HY
+
+==== 2. init bunker (2 of 3), verified on chain
+$ bunker init --threshold 2 --key k0.falcon.pub --key k1.falcon.pub --key k2.falcon.pub
+WARNING: using program DpYnhiu1auwMJtEYmefkSKDVw82aFmGSMArnG7XzEp55, NOT the built-in 9e8LwVFWLR71rLi1yBCRnfiKHAZap9H4AfSLVkhn9ANC. A malicious program with the same layout can pass every check; only continue if you deployed or audited it.
+tx: qTiAYiEVR1Toz7Zj8sgGFj3p7hyZesMMxPAGgoz6AjbXLn4yUHJVn8Su6kdSpURkFWb2ZrByX6EDm4iCLW7ndF9
+tx: 2TE4ZmfiJA7Qz8TBzBkqb8r7PF19kWgwDD6RcHy4MGzqsXNA36p3ZZwsvBs3UkakpwTxkZxfD4mABWRMGygVDX6f
+tx: WnJVoNHsqMQeYJzVamtpUvWuohFEFpkPzvgWmspopKsbqawbrBw8c3FhGScqRxLpuccG2niSZe7qwN9GxBJvZ41
+tx: 4aS5a26nM3khMQCoQQjjurztQj2Qvdtm3jDgWnJVANfELntGfKhjwZyUb7GTDtQrVooZRKqV65mGdikqLtEssjw
+tx: 2gVTXQm6c6RZyak3kDnSPy1Q3GdnFbGtx8WMWfy7sgvDaQa4TnjLjFtxcX978aK8PxV269uogE2ZmMH1RcE7vo5Y
+bunker address: 5kZ8vVCJ9nUx4vqb1aRkSiy8wEDH8SVXs6r2TV7k22h7
+saved: 5kZ8vVCJ9nUx4vqb1aRkSiy8wEDH8SVXs6r2TV7k22h7.json
+threshold 2 of 3 keys, finalized
+bunker: 5kZ8vVCJ9nUx4vqb1aRkSiy8wEDH8SVXs6r2TV7k22h7
+
+==== 3. stake account (initialized, undelegated: fully withdrawable without waiting an epoch) and lock it to the bunker
+Warning: need at least 1000844600 lamports to delegate this stake account, provided lamports: 100000000
+
+Signature: 2PWtR42tbRRKwfgzMU9GtRb553nJTcoNMS1fzM6nB7n67PBkZwonwxJ4t5CzcTrP1AETMCxWPobBwExD6j1NkgC4
+
+$ bunker lock-stake --bunker 5kZ8vVCJ9nUx4vqb1aRkSiy8wEDH8SVXs6r2TV7k22h7 --stake DrvA3tQE1NX2xu2n2Nk3C8GB5bjSEvPq1o2Eco5eHhcV --withdrawer withdrawer.keypair.json --expect-key k0.falcon.pub --expect-key k1.falcon.pub --expect-key k2.falcon.pub
+WARNING: using program DpYnhiu1auwMJtEYmefkSKDVw82aFmGSMArnG7XzEp55, NOT the built-in 9e8LwVFWLR71rLi1yBCRnfiKHAZap9H4AfSLVkhn9ANC. A malicious program with the same layout can pass every check; only continue if you deployed or audited it.
+tx: 5C2CFQZF7582RFLHfnjxrDYaK4WvGKvAXY9TB9VT3HyVQztybvZFX36jb7X9MtRSLs7auvFUa8ZpwSVyzSEjuQPw
+stake DrvA3tQE1NX2xu2n2Nk3C8GB5bjSEvPq1o2Eco5eHhcV is now locked with custodian 5kZ8vVCJ9nUx4vqb1aRkSiy8wEDH8SVXs6r2TV7k22h7
+from now on a withdraw needs the quorum of Falcon keys AND the withdraw key 632GgWDik3c3AM4r9YDuGtBqhsHLxYyKr41xACibUUZH
+Balance: 0.1 SOL
+Withdraw Authority: 632GgWDik3c3AM4r9YDuGtBqhsHLxYyKr41xACibUUZH
+Lockup Timestamp: UnixTimestamp 9223372036854775807
+Lockup Epoch: 18446744073709551615
+Lockup Custodian: 5kZ8vVCJ9nUx4vqb1aRkSiy8wEDH8SVXs6r2TV7k22h7
+
+==== 4. ATTACKER with the withdraw key only (no custodian): every attempt must fail
+$ attacker withdraw  (withdraw key only, no custodian)
+5h5A7sX9euhdGEGkja6GeMPsSBV4t978yPNMMY4pzu22HecRPBmkMw2TmrhbLkcTJD5xLKzscduMuLa2wR25AyuQ
+failed on chain as expected: InstructionError(0, Custom(1))
+attacker tx FAILED on chain as expected: https://explorer.solana.com/tx/5h5A7sX9euhdGEGkja6GeMPsSBV4t978yPNMMY4pzu22HecRPBmkMw2TmrhbLkcTJD5xLKzscduMuLa2wR25AyuQ?cluster=devnet
+  {"sig": "5h5A7sX9euhdGEGkja6GeMPsSBV4t978yPNMMY4pzu22HecRPBmkMw2TmrhbLkcTJD5xLKzscduMuLa2wR25AyuQ", "err": {"InstructionError": [0, {"Custom": 1}]}, "cu": 7059, "size": 410, "version": "legacy"}
+    Program log: Instruction: Withdraw
+    Program log: ERROR: Custom program error: 0x1
+    Program Stake11111111111111111111111111111111111111 failed: custom program error: 0x1
+Transaction failed: Error processing Instruction 0: custom program error: 0x1
+$ attacker authorize  (withdraw key only, no custodian)
+5TyUtrEGAD2yngH5y7D4dLaoPn79LseBQZSMEKUTgCtVtn9P8JtAJD8gxvMUaWSBb4YkkEHWePxRw7Zb77MmcyzD
+failed on chain as expected: InstructionError(0, Custom(7))
+attacker tx FAILED on chain as expected: https://explorer.solana.com/tx/5TyUtrEGAD2yngH5y7D4dLaoPn79LseBQZSMEKUTgCtVtn9P8JtAJD8gxvMUaWSBb4YkkEHWePxRw7Zb77MmcyzD?cluster=devnet
+  {"sig": "5TyUtrEGAD2yngH5y7D4dLaoPn79LseBQZSMEKUTgCtVtn9P8JtAJD8gxvMUaWSBb4YkkEHWePxRw7Zb77MmcyzD", "err": {"InstructionError": [0, {"Custom": 7}]}, "cu": 6773, "size": 372, "version": "legacy"}
+    Program log: Instruction: Authorize
+    Program log: ERROR: Custom program error: 0x7
+    Program Stake11111111111111111111111111111111111111 failed: custom program error: 0x7
+Transaction failed: Error processing Instruction 0: custom program error: 0x7
+$ attacker set-lockup  (withdraw key only, no custodian)
+2s5kEthMLgtw5YdsrbUkFQzU6EFpVrUYsxENYjhUs2iiwzU22VevfUJJ8T87QGYsNCwn3D6xSnMxvYwEkvVWudN1
+failed on chain as expected: InstructionError(0, MissingRequiredSignature)
+attacker tx FAILED on chain as expected: https://explorer.solana.com/tx/2s5kEthMLgtw5YdsrbUkFQzU6EFpVrUYsxENYjhUs2iiwzU22VevfUJJ8T87QGYsNCwn3D6xSnMxvYwEkvVWudN1?cluster=devnet
+  {"sig": "2s5kEthMLgtw5YdsrbUkFQzU6EFpVrUYsxENYjhUs2iiwzU22VevfUJJ8T87QGYsNCwn3D6xSnMxvYwEkvVWudN1", "err": {"InstructionError": [0, "MissingRequiredSignature"]}, "cu": 5667, "size": 322, "version": "legacy"}
+    Program log: Instruction: SetLockup
+    Program log: ERROR: A signature was required but not found
+    Program Stake11111111111111111111111111111111111111 failed: missing required signature for instruction
+Transaction failed: Error processing Instruction 0: missing required signature for instruction
+recipient balance after attacks: 0 SOL
+
+==== 5. HAPPY PATH A: propose, approve, execute (legacy txs)
+$ bunker propose --bunker 5kZ8vVCJ9nUx4vqb1aRkSiy8wEDH8SVXs6r2TV7k22h7 --key k0.falcon withdraw --stake DrvA3tQE1NX2xu2n2Nk3C8GB5bjSEvPq1o2Eco5eHhcV --to 3ZjZqWvjEpXBuDUceg3qvnurLEbAgVieu12Lw7Q833HY --lamports 10000000
+WARNING: using program DpYnhiu1auwMJtEYmefkSKDVw82aFmGSMArnG7XzEp55, NOT the built-in 9e8LwVFWLR71rLi1yBCRnfiKHAZap9H4AfSLVkhn9ANC. A malicious program with the same layout can pass every check; only continue if you deployed or audited it.
+action: Withdraw 10000000 lamports from stake DrvA3tQE1NX2xu2n2Nk3C8GB5bjSEvPq1o2Eco5eHhcV to 3ZjZqWvjEpXBuDUceg3qvnurLEbAgVieu12Lw7Q833HY
+action hash: d8274eb944d67a3f8b02c22a632811b39160ba4d905d161d728980edba66a727
+tx: 255cbskGJqfxD8xUiKtTYjmvoHNuZSKKKRUkMGpgkVTJgic4PPFymZqR23cn5MMjp24wcSa3mHWUMfBtVraRGc72
+proposed by key 0 (threshold 2 of 3)
+wrote 5kZ8vVCJ9nUx4vqb1aRkSiy8wEDH8SVXs6r2TV7k22h7.pending.json; give it to the other key holders (`approve`, or `sign` for a one-shot)
+note: signatures stay valid until the next execution moves the bunker nonce (now 0)
+WARNING: using program DpYnhiu1auwMJtEYmefkSKDVw82aFmGSMArnG7XzEp55, NOT the built-in 9e8LwVFWLR71rLi1yBCRnfiKHAZap9H4AfSLVkhn9ANC. A malicious program with the same layout can pass every check; only continue if you deployed or audited it.
+bunker: 5kZ8vVCJ9nUx4vqb1aRkSiy8wEDH8SVXs6r2TV7k22h7
+program: DpYnhiu1auwMJtEYmefkSKDVw82aFmGSMArnG7XzEp55
+initializer: 3gC3o8VGdeD7c6esCbWV6vVurgZBbKCZ4fx9A56gwDxJ
+threshold: 2 of 3 keys
+  key 0: d434e48d09212ae7
+  key 1: f5d5d6e75485364b
+  key 2: 0319de2f9ba98838
+nonce: 0
+pending: Withdraw 10000000 lamports from stake DrvA3tQE1NX2xu2n2Nk3C8GB5bjSEvPq1o2Eco5eHhcV to 3ZjZqWvjEpXBuDUceg3qvnurLEbAgVieu12Lw7Q833HY (hash d8274eb944d67a3f8b02c22a632811b39160ba4d905d161d728980edba66a727)
+approvals: 1 of 2 (keys 0)
+
+NOTES
+$ bunker approve --bunker 5kZ8vVCJ9nUx4vqb1aRkSiy8wEDH8SVXs6r2TV7k22h7 --key k1.falcon --yes
+WARNING: using program DpYnhiu1auwMJtEYmefkSKDVw82aFmGSMArnG7XzEp55, NOT the built-in 9e8LwVFWLR71rLi1yBCRnfiKHAZap9H4AfSLVkhn9ANC. A malicious program with the same layout can pass every check; only continue if you deployed or audited it.
+---- about to sign ----
+action: Withdraw 10000000 lamports from stake DrvA3tQE1NX2xu2n2Nk3C8GB5bjSEvPq1o2Eco5eHhcV to 3ZjZqWvjEpXBuDUceg3qvnurLEbAgVieu12Lw7Q833HY
+action hash (recomputed from the action bytes): d8274eb944d67a3f8b02c22a632811b39160ba4d905d161d728980edba66a727
+quorum: 1 of 2 approvals so far; yours would make 2
+-----------------------
+tx: 4JF9SCMPjjsm8jjVftuPKMtaHsHHqcMFdejBzK6Dj5DtsepTy5QtSDUbt6TWuJoFSKwu6EdrhSLf4xmDRrtzk6kn
+approved by key 1 (2 of 2 approvals)
+$ bunker execute --bunker 5kZ8vVCJ9nUx4vqb1aRkSiy8wEDH8SVXs6r2TV7k22h7 --withdrawer withdrawer.keypair.json
+WARNING: using program DpYnhiu1auwMJtEYmefkSKDVw82aFmGSMArnG7XzEp55, NOT the built-in 9e8LwVFWLR71rLi1yBCRnfiKHAZap9H4AfSLVkhn9ANC. A malicious program with the same layout can pass every check; only continue if you deployed or audited it.
+action: Withdraw 10000000 lamports from stake DrvA3tQE1NX2xu2n2Nk3C8GB5bjSEvPq1o2Eco5eHhcV to 3ZjZqWvjEpXBuDUceg3qvnurLEbAgVieu12Lw7Q833HY
+tx: 3RTCiJB6zgCKPnGAVPG6BnzXs6MiSZRgAAQn3DcEV9os4HdDnZD6acRByg8jz7KbVCxYSrYTB8Fj3rhYW4u9eyEr
+executed
+recipient received 0.01 SOL
+
+==== 6. HAPPY PATH B: signatures collected on separate devices, then ONE v1 transaction (ExecuteWithSigs)
+-- device of key 0: write the proposal file with its own signature (nothing is sent)
+WARNING: using program DpYnhiu1auwMJtEYmefkSKDVw82aFmGSMArnG7XzEp55, NOT the built-in 9e8LwVFWLR71rLi1yBCRnfiKHAZap9H4AfSLVkhn9ANC. A malicious program with the same layout can pass every check; only continue if you deployed or audited it.
+action: Withdraw 10000000 lamports from stake DrvA3tQE1NX2xu2n2Nk3C8GB5bjSEvPq1o2Eco5eHhcV to 3ZjZqWvjEpXBuDUceg3qvnurLEbAgVieu12Lw7Q833HY
+action hash: d8274eb944d67a3f8b02c22a632811b39160ba4d905d161d728980edba66a727
+wrote 5kZ8vVCJ9nUx4vqb1aRkSiy8wEDH8SVXs6r2TV7k22h7.pending.json with key 0's signature (nonce 1); no transaction sent
+next: other holders run `bunker sign` on this file, then `bunker execute --oneshot`
+-- device of key 1: check the file's action and add its signature (nothing is sent)
+$ bunker sign --bunker 5kZ8vVCJ9nUx4vqb1aRkSiy8wEDH8SVXs6r2TV7k22h7 --key k1.falcon --yes
+WARNING: using program DpYnhiu1auwMJtEYmefkSKDVw82aFmGSMArnG7XzEp55, NOT the built-in 9e8LwVFWLR71rLi1yBCRnfiKHAZap9H4AfSLVkhn9ANC. A malicious program with the same layout can pass every check; only continue if you deployed or audited it.
+---- about to sign ----
+action: Withdraw 10000000 lamports from stake DrvA3tQE1NX2xu2n2Nk3C8GB5bjSEvPq1o2Eco5eHhcV to 3ZjZqWvjEpXBuDUceg3qvnurLEbAgVieu12Lw7Q833HY
+action hash (recomputed from the action bytes): d8274eb944d67a3f8b02c22a632811b39160ba4d905d161d728980edba66a727
+quorum: 1 other valid signature(s) collected (keys [0]); with yours 2 of the 2 needed for a one-shot. Nothing is sent now
+-----------------------
+signed by key 1; 2 of 2 valid signatures collected in 5kZ8vVCJ9nUx4vqb1aRkSiy8wEDH8SVXs6r2TV7k22h7.pending.json
+next: bunker execute --bunker 5kZ8vVCJ9nUx4vqb1aRkSiy8wEDH8SVXs6r2TV7k22h7 --oneshot   (anyone with a fee payer, plus the withdraw key if the action needs it)
+-- a single (hostile) key holder proposes something else in the meantime: it lands, but cannot stop the one-shot
+$ bunker propose --bunker 5kZ8vVCJ9nUx4vqb1aRkSiy8wEDH8SVXs6r2TV7k22h7 --key k2.falcon --pending /tmp/bunker-demo.pRDOni/hostile.pending.json withdraw --stake DrvA3tQE1NX2xu2n2Nk3C8GB5bjSEvPq1o2Eco5eHhcV --to 632GgWDik3c3AM4r9YDuGtBqhsHLxYyKr41xACibUUZH --lamports 1
+WARNING: using program DpYnhiu1auwMJtEYmefkSKDVw82aFmGSMArnG7XzEp55, NOT the built-in 9e8LwVFWLR71rLi1yBCRnfiKHAZap9H4AfSLVkhn9ANC. A malicious program with the same layout can pass every check; only continue if you deployed or audited it.
+action: Withdraw 1 lamports from stake DrvA3tQE1NX2xu2n2Nk3C8GB5bjSEvPq1o2Eco5eHhcV to 632GgWDik3c3AM4r9YDuGtBqhsHLxYyKr41xACibUUZH
+action hash: 2c4c2bd753c3df3322c6ba996e7ca131fa5602dbeff08fd29d14aeacc8159610
+tx: 4iqJaM1RZXDLhj8zK4Td74KGnSKnfyosyhKBxg2mukt5yqif77LJLJHf635SMCtShvENirhoCAnRLX3ZDW3Bc8eL
+proposed by key 2 (threshold 2 of 3)
+wrote /tmp/bunker-demo.pRDOni/hostile.pending.json; give it to the other key holders (`approve`, or `sign` for a one-shot)
+note: signatures stay valid until the next execution moves the bunker nonce (now 1)
+-- loaded-accounts-data-size probe (informational): too-small limits must be rejected, none may execute
+limit 100000: rejected: error: transaction failed: Transaction exceeded max loaded accounts data size cap
+limit 340000: rejected: error: transaction failed: Transaction exceeded max loaded accounts data size cap
+limit 360000: rejected: error: transaction failed: Transaction exceeded max loaded accounts data size cap
+-- executor: no Falcon secret keys on this machine, only the collected signatures (and the withdraw key)
+$ bunker execute --bunker 5kZ8vVCJ9nUx4vqb1aRkSiy8wEDH8SVXs6r2TV7k22h7 --withdrawer withdrawer.keypair.json --oneshot --yes
+WARNING: using program DpYnhiu1auwMJtEYmefkSKDVw82aFmGSMArnG7XzEp55, NOT the built-in 9e8LwVFWLR71rLi1yBCRnfiKHAZap9H4AfSLVkhn9ANC. A malicious program with the same layout can pass every check; only continue if you deployed or audited it.
+action: Withdraw 10000000 lamports from stake DrvA3tQE1NX2xu2n2Nk3C8GB5bjSEvPq1o2Eco5eHhcV to 3ZjZqWvjEpXBuDUceg3qvnurLEbAgVieu12Lw7Q833HY
+---- about to sign ----
+action: Withdraw 10000000 lamports from stake DrvA3tQE1NX2xu2n2Nk3C8GB5bjSEvPq1o2Eco5eHhcV to 3ZjZqWvjEpXBuDUceg3qvnurLEbAgVieu12Lw7Q833HY
+action hash (recomputed from the action bytes): d8274eb944d67a3f8b02c22a632811b39160ba4d905d161d728980edba66a727
+quorum: executes IMMEDIATELY (threshold 2 of 3) with collected signatures from keys [0, 1] plus your 0 --key file(s)
+-----------------------
+tx: 3agEEoMBS4d9QKVdaRLJEbr4j8NnWRtFwv4ZKy32xgC4BzbQvQB42GFRT27Kf9anQiAzMcrwFxWx5K5UajAsszwy
+executed
+recipient received another 0.01 SOL
+
+==== 7. migrate-custodian to a second bunker (trust gate: initializer path, I created it)
+$ bunker init --threshold 2 --key k0.falcon.pub --key k1.falcon.pub --key k2.falcon.pub
+WARNING: using program DpYnhiu1auwMJtEYmefkSKDVw82aFmGSMArnG7XzEp55, NOT the built-in 9e8LwVFWLR71rLi1yBCRnfiKHAZap9H4AfSLVkhn9ANC. A malicious program with the same layout can pass every check; only continue if you deployed or audited it.
+tx: 5PDhoYCnwpzGCuQ9CTd3JWYF37F239wL8u1dAqmoVUkf62hK1VLhGn6mzpctjMxc1MgXwuCPxLRSc8XVdb9oNwtv
+tx: 3rPB3ptzxDCLo9xm867fGyZTwG6WHwsBxXDhcpK2gtr6CDptW7cgHMoFEuC5LDCk4nY5PzAoomfJCeYgME7KWBzN
+tx: 5bvFBkBdM4XW2vLU8oRqphcdGF2ooj9t8hyzzyWqUJyNeEFSbmgz2EbS1Fqw8bs2SpexFhY5QopBXJY99CriWCEE
+tx: 57zY7pkJW5kZyKZeRgNHrQcN3EMm4jBDKmUcLSaT3instDz4rruimEj4dxTNbr6LBAiELdDFfKTc35uhWbgoQRuE
+tx: 5oPokHnYJrPwDcBjCGjszqcLrBAJ2fAqs5ATcon5B7M3kQAZaDsfA2TmhsNaGk4qt4pjqpYuBqo4ie8SvNSnmp76
+bunker address: 4FMyg8XaRkR3kak9vB1m45XWsFysSTKsHPUVVCicgFSM
+saved: 4FMyg8XaRkR3kak9vB1m45XWsFysSTKsHPUVVCicgFSM.json
+threshold 2 of 3 keys, finalized
+second bunker: 4FMyg8XaRkR3kak9vB1m45XWsFysSTKsHPUVVCicgFSM
+$ bunker propose --bunker 5kZ8vVCJ9nUx4vqb1aRkSiy8wEDH8SVXs6r2TV7k22h7 --key k0.falcon migrate-custodian --stake DrvA3tQE1NX2xu2n2Nk3C8GB5bjSEvPq1o2Eco5eHhcV --new-custodian 4FMyg8XaRkR3kak9vB1m45XWsFysSTKsHPUVVCicgFSM
+WARNING: using program DpYnhiu1auwMJtEYmefkSKDVw82aFmGSMArnG7XzEp55, NOT the built-in 9e8LwVFWLR71rLi1yBCRnfiKHAZap9H4AfSLVkhn9ANC. A malicious program with the same layout can pass every check; only continue if you deployed or audited it.
+note: 4FMyg8XaRkR3kak9vB1m45XWsFysSTKsHPUVVCicgFSM is a bunker you created (2 of 3 keys)
+action: SetLockup on stake DrvA3tQE1NX2xu2n2Nk3C8GB5bjSEvPq1o2Eco5eHhcV: unix_ts None, epoch None, custodian 4FMyg8XaRkR3kak9vB1m45XWsFysSTKsHPUVVCicgFSM
+action hash: fc695570715c78795d8778685eabf500fd44ae7548e55d233eda3856587350c3
+tx: 5KnAmYPUbSeBN4Zs2AaTk4ZTGMnKmtycxbq4KdfzFvpGog3kDN6gseWym7Z1CegbYj6JnWiQDxz12yhsceSv2UF
+proposed by key 0 (threshold 2 of 3)
+wrote 5kZ8vVCJ9nUx4vqb1aRkSiy8wEDH8SVXs6r2TV7k22h7.pending.json; give it to the other key holders (`approve`, or `sign` for a one-shot)
+note: signatures stay valid until the next execution moves the bunker nonce (now 2)
+$ bunker approve --bunker 5kZ8vVCJ9nUx4vqb1aRkSiy8wEDH8SVXs6r2TV7k22h7 --key k2.falcon --yes
+WARNING: using program DpYnhiu1auwMJtEYmefkSKDVw82aFmGSMArnG7XzEp55, NOT the built-in 9e8LwVFWLR71rLi1yBCRnfiKHAZap9H4AfSLVkhn9ANC. A malicious program with the same layout can pass every check; only continue if you deployed or audited it.
+note: 4FMyg8XaRkR3kak9vB1m45XWsFysSTKsHPUVVCicgFSM is a bunker you created (2 of 3 keys)
+---- about to sign ----
+action: SetLockup on stake DrvA3tQE1NX2xu2n2Nk3C8GB5bjSEvPq1o2Eco5eHhcV: unix_ts None, epoch None, custodian 4FMyg8XaRkR3kak9vB1m45XWsFysSTKsHPUVVCicgFSM
+action hash (recomputed from the action bytes): fc695570715c78795d8778685eabf500fd44ae7548e55d233eda3856587350c3
+quorum: 1 of 2 approvals so far; yours would make 2
+-----------------------
+tx: 3XvUqefsXqSxNkquGdt7qo6nbDrRiKJhfF6okS2Jiu7qYH485yhi3eRdSpr3y49aeLyNCuyniKPm7bteK559QQQ6
+approved by key 2 (2 of 2 approvals)
+$ bunker execute --bunker 5kZ8vVCJ9nUx4vqb1aRkSiy8wEDH8SVXs6r2TV7k22h7
+WARNING: using program DpYnhiu1auwMJtEYmefkSKDVw82aFmGSMArnG7XzEp55, NOT the built-in 9e8LwVFWLR71rLi1yBCRnfiKHAZap9H4AfSLVkhn9ANC. A malicious program with the same layout can pass every check; only continue if you deployed or audited it.
+action: SetLockup on stake DrvA3tQE1NX2xu2n2Nk3C8GB5bjSEvPq1o2Eco5eHhcV: unix_ts None, epoch None, custodian 4FMyg8XaRkR3kak9vB1m45XWsFysSTKsHPUVVCicgFSM
+tx: 4BqeHVPrmguA7Pxy5XoHBbMsjwpb1sP7ZRtN7vNpmxyvq1C8DXswERcSScptvBj6RYiA82mCUbDcLFCnF5aj9wNj
+executed
+stake custodian is now 4FMyg8XaRkR3kak9vB1m45XWsFysSTKsHPUVVCicgFSM
+
+==== 8. transactions (explorer links, CU, size)
+label              version        CU  bytes  link
+Init               legacy       6175    272  https://explorer.solana.com/tx/qTiAYiEVR1Toz7Zj8sgGFj3p7hyZesMMxPAGgoz6AjbXLn4yUHJVn8Su6kdSpURkFWb2ZrByX6EDm4iCLW7ndF9?cluster=devnet
+AddKey0            legacy      48706   1136  https://explorer.solana.com/tx/2TE4ZmfiJA7Qz8TBzBkqb8r7PF19kWgwDD6RcHy4MGzqsXNA36p3ZZwsvBs3UkakpwTxkZxfD4mABWRMGygVDX6f?cluster=devnet
+AddKey1            legacy      48731   1136  https://explorer.solana.com/tx/WnJVoNHsqMQeYJzVamtpUvWuohFEFpkPzvgWmspopKsbqawbrBw8c3FhGScqRxLpuccG2niSZe7qwN9GxBJvZ41?cluster=devnet
+AddKey2            legacy      48756   1136  https://explorer.solana.com/tx/4aS5a26nM3khMQCoQQjjurztQj2Qvdtm3jDgWnJVANfELntGfKhjwZyUb7GTDtQrVooZRKqV65mGdikqLtEssjw?cluster=devnet
+Finalize           legacy       1740    204  https://explorer.solana.com/tx/2gVTXQm6c6RZyak3kDnSPy1Q3GdnFbGtx8WMWfy7sgvDaQa4TnjLjFtxcX978aK8PxV269uogE2ZmMH1RcE7vo5Y?cluster=devnet
+LockStake          legacy       9603    354  https://explorer.solana.com/tx/5C2CFQZF7582RFLHfnjxrDYaK4WvGKvAXY9TB9VT3HyVQztybvZFX36jb7X9MtRSLs7auvFUa8ZpwSVyzSEjuQPw?cluster=devnet
+AttackerWithdraw   legacy       7059    410  https://explorer.solana.com/tx/5h5A7sX9euhdGEGkja6GeMPsSBV4t978yPNMMY4pzu22HecRPBmkMw2TmrhbLkcTJD5xLKzscduMuLa2wR25AyuQ?cluster=devnet
+AttackerAuthorize  legacy       6773    372  https://explorer.solana.com/tx/5TyUtrEGAD2yngH5y7D4dLaoPn79LseBQZSMEKUTgCtVtn9P8JtAJD8gxvMUaWSBb4YkkEHWePxRw7Zb77MmcyzD?cluster=devnet
+AttackerSetLockup  legacy       5667    322  https://explorer.solana.com/tx/2s5kEthMLgtw5YdsrbUkFQzU6EFpVrUYsxENYjhUs2iiwzU22VevfUJJ8T87QGYsNCwn3D6xSnMxvYwEkvVWudN1?cluster=devnet
+Propose            legacy     177166    976  https://explorer.solana.com/tx/255cbskGJqfxD8xUiKtTYjmvoHNuZSKKKRUkMGpgkVTJgic4PPFymZqR23cn5MMjp24wcSa3mHWUMfBtVraRGc72?cluster=devnet
+Approve            legacy     176651    944  https://explorer.solana.com/tx/4JF9SCMPjjsm8jjVftuPKMtaHsHHqcMFdejBzK6Dj5DtsepTy5QtSDUbt6TWuJoFSKwu6EdrhSLf4xmDRrtzk6kn?cluster=devnet
+Execute            legacy      10689    611  https://explorer.solana.com/tx/3RTCiJB6zgCKPnGAVPG6BnzXs6MiSZRgAAQn3DcEV9os4HdDnZD6acRByg8jz7KbVCxYSrYTB8Fj3rhYW4u9eyEr?cluster=devnet
+HostilePropose     legacy     176789    976  https://explorer.solana.com/tx/4iqJaM1RZXDLhj8zK4Td74KGnSKnfyosyhKBxg2mukt5yqif77LJLJHf635SMCtShvENirhoCAnRLX3ZDW3Bc8eL?cluster=devnet
+ExecuteWithSigs2   1          371100   1919  https://explorer.solana.com/tx/3agEEoMBS4d9QKVdaRLJEbr4j8NnWRtFwv4ZKy32xgC4BzbQvQB42GFRT27Kf9anQiAzMcrwFxWx5K5UajAsszwy?cluster=devnet
+Init2              legacy       6175    272  https://explorer.solana.com/tx/5PDhoYCnwpzGCuQ9CTd3JWYF37F239wL8u1dAqmoVUkf62hK1VLhGn6mzpctjMxc1MgXwuCPxLRSc8XVdb9oNwtv?cluster=devnet
+AddKey2_0          legacy      48706   1136  https://explorer.solana.com/tx/3rPB3ptzxDCLo9xm867fGyZTwG6WHwsBxXDhcpK2gtr6CDptW7cgHMoFEuC5LDCk4nY5PzAoomfJCeYgME7KWBzN?cluster=devnet
+AddKey2_1          legacy      48731   1136  https://explorer.solana.com/tx/5bvFBkBdM4XW2vLU8oRqphcdGF2ooj9t8hyzzyWqUJyNeEFSbmgz2EbS1Fqw8bs2SpexFhY5QopBXJY99CriWCEE?cluster=devnet
+AddKey2_2          legacy      48756   1136  https://explorer.solana.com/tx/57zY7pkJW5kZyKZeRgNHrQcN3EMm4jBDKmUcLSaT3instDz4rruimEj4dxTNbr6LBAiELdDFfKTc35uhWbgoQRuE?cluster=devnet
+Finalize2          legacy       1740    204  https://explorer.solana.com/tx/5oPokHnYJrPwDcBjCGjszqcLrBAJ2fAqs5ATcon5B7M3kQAZaDsfA2TmhsNaGk4qt4pjqpYuBqo4ie8SvNSnmp76?cluster=devnet
+ProposeMigrate     legacy     186790    976  https://explorer.solana.com/tx/5KnAmYPUbSeBN4Zs2AaTk4ZTGMnKmtycxbq4KdfzFvpGog3kDN6gseWym7Z1CegbYj6JnWiQDxz12yhsceSv2UF?cluster=devnet
+ApproveMigrate     legacy     176478    944  https://explorer.solana.com/tx/3XvUqefsXqSxNkquGdt7qo6nbDrRiKJhfF6okS2Jiu7qYH485yhi3eRdSpr3y49aeLyNCuyniKPm7bteK559QQQ6?cluster=devnet
+ExecuteMigrate     legacy      13054    410  https://explorer.solana.com/tx/4BqeHVPrmguA7Pxy5XoHBbMsjwpb1sP7ZRtN7vNpmxyvq1C8DXswERcSScptvBj6RYiA82mCUbDcLFCnF5aj9wNj?cluster=devnet
+
+DEMO OK (workdir with throwaway keys: /tmp/bunker-demo.pRDOni)
