@@ -40,7 +40,8 @@ Linux (tested on Ubuntu 26.04 under WSL2; macOS untested) with Rust and the Agav
 
 ```
 cargo build-sbf --manifest-path program/Cargo.toml    # the program: target/deploy/stake_bunker_program.so
-cargo test --workspace                                 # LiteSVM program tests, core, CLI unit tests (need the .so)
+cargo build-sbf --manifest-path verifier/Cargo.toml   # falcon-verify (used by the Lean build): target/deploy/falcon_verify.so
+cargo test --workspace                                 # LiteSVM program and verifier tests, core, CLI unit tests (need both .so)
 cargo test -p stake-bunker-cli -- --ignored --test-threads=1   # CLI against solana-test-validator (a few minutes)
 cargo build --release -p stake-bunker-cli              # the `bunker` CLI: target/release/bunker
 ```
@@ -103,9 +104,14 @@ Proved in Lean, with the exact scope in [docs/LEAN.md](docs/LEAN.md):
 Not proved: that the code implements the model, signature validity on the one-shot path, the stake CPI's target, and anything about `falcon-verify` itself. The trust base (Lean kernel, parts of lean-svm, `falcon-verify`, the stake program, Agave, upgrade keys) is listed in docs/LEAN.md. The `--certify` build is 21,824 bytes against 135,752 for the Rust `.so`, and needs a few thousand CU more per signature. The 3-signature one-shot, the largest shape, used up to about 604k CU in tests (596k for Rust); the CLI gives it 700k.
 
 ```
+bash scripts/setup-lean.sh             # once: elan and lean-svm
 bash scripts/build-lean.sh LeanBunker.Entrypoint LeanBunker.Entrypoint.entrypoint lean_bunker --certify
+bash scripts/build-lean.sh LeanBunkerTest.FakeVerifier LeanBunkerTest.FakeVerifier.entrypoint fake_verifier
+cargo build-sbf --manifest-path verifier/Cargo.toml
 BUNKER_VARIANT=lean cargo test -p stake-bunker-program
 ```
+
+Full steps, the target directory and the sha256 of each build: [docs/LEAN.md, section 6](docs/LEAN.md#6-build-and-reproduce).
 
 The `bunker` CLI talks to a lean-bunker deployment with `--program-id <id> --custom-program --verifier 7kU2N9ZLbjvFLBUnMD3PLQqsD65TAH8JUyzkz7utDymX`.
 
