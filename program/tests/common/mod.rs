@@ -276,14 +276,24 @@ impl Harness {
         signers: &[&Keypair],
         cu_limit: u32,
     ) -> (TransactionResult, usize) {
+        let ixs = for_variant(ixs);
+        self.send_v1_raw(&ixs, signers, cu_limit)
+    }
+
+    /// `send_v1` without the Lean account rewrite: the instructions go out exactly as given.
+    pub fn send_v1_raw(
+        &mut self,
+        ixs: &[Instruction],
+        signers: &[&Keypair],
+        cu_limit: u32,
+    ) -> (TransactionResult, usize) {
         use solana_message::{v1, VersionedMessage};
         use solana_transaction::versioned::VersionedTransaction;
-        let ixs = for_variant(ixs);
         let mut all: Vec<&Keypair> = vec![&self.payer];
         all.extend_from_slice(signers);
         let msg = v1::Message::try_compile_with_config(
             &self.payer.pubkey(),
-            &ixs,
+            ixs,
             self.svm.latest_blockhash(),
             v1::TransactionConfig::empty()
                 .with_compute_unit_limit(cu_limit)

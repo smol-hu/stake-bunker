@@ -1,6 +1,6 @@
 mod common;
 
-use common::{approve_all, budget, Harness, PROGRAM_ID};
+use common::{approve_all, budget, for_variant, variant, Harness, PROGRAM_ID};
 use solana_instruction::{error::InstructionError, Instruction};
 use solana_keypair::Keypair;
 use solana_message::Message;
@@ -283,7 +283,8 @@ fn execute_replace_key_cu_and_size() {
     f.approve_all(&a, &[0, 2]);
     let ix = ix_execute(&PROGRAM_ID, &f.bunker, &a, &[]);
     let measure = |f: &mut Fixture, ix: Instruction| {
-        let msg = Message::new(&[budget(), ix], Some(&f.h.payer.pubkey()));
+        // built by hand, so the Lean verifier account is added here (identity under Rust)
+        let msg = Message::new(&for_variant(&[budget(), ix]), Some(&f.h.payer.pubkey()));
         let tx = Transaction::new(&[&f.h.payer], msg, f.h.svm.latest_blockhash());
         let len = wire_len(&tx);
         let meta = f.h.svm.send_transaction(tx).expect("execute");
@@ -291,14 +292,14 @@ fn execute_replace_key_cu_and_size() {
     };
     let (len, cu) = measure(&mut f, ix);
     assert!(len <= 1232, "tx {len} bytes");
-    println!("EXECUTE_REPLACE_KEY tx_bytes={len} cu={cu}");
+    println!("EXECUTE_REPLACE_KEY variant={:?} tx_bytes={len} cu={cu}", variant());
 
     let a = set_t(3);
     f.approve_all(&a, &[0, 2]);
     let ix = ix_execute(&PROGRAM_ID, &f.bunker, &a, &[]);
     let (len, cu) = measure(&mut f, ix);
     assert!(len <= 1232);
-    println!("EXECUTE_SET_THRESHOLD tx_bytes={len} cu={cu}");
+    println!("EXECUTE_SET_THRESHOLD variant={:?} tx_bytes={len} cu={cu}", variant());
 }
 
 /// Legacy tx wire size: compact-u16 signature count (1 byte for < 128) + signatures + message.

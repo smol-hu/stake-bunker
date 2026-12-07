@@ -1,6 +1,6 @@
 name = "lean-bunker"
 version = "0.1.0"
-defaultTargets = ["LeanBunker"]
+defaultTargets = ["LeanBunker", "LeanBunkerTest"]
 
 [[require]]
 name = "lean-svm"
@@ -9,3 +9,8 @@ rev = "2cf9ab1ce3e8d8af664d78259e9ca67a82a0346b"
 
 [[lean_lib]]
 name = "LeanBunker"
+
+# Test fixtures (fake programs for lean_only tests). A separate library, so proof and axiom
+# scans of `LeanBunker` never see them; built by `lake build` (default target).
+[[lean_lib]]
+name = "LeanBunkerTest"

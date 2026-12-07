@@ -7,6 +7,7 @@ import LeanSVM
 import LeanBunker.Accounts
 import LeanBunker.Handlers.Setup
 import LeanBunker.Handlers.Vote
+import LeanBunker.Handlers.Execute
 
 open LeanSVM
 
@@ -29,8 +30,11 @@ def entrypoint (input : Ptr) : SolanaM Unit := do
     Vote.propose views n ix.ptr ix.len progId
   else if tag == 4 then
     Vote.approve views n ix.ptr ix.len progId
+  else if tag == 5 then
+    Execute.execute views n ix.ptr ix.len progId
+  else if tag == 6 then
+    Execute.executeWithSigs views n ix.ptr ix.len progId
   else
-    -- 5–6 (Execute, ExecuteWithSigs) arrive in later tasks; any other tag is unknown.
     SolanaM.fail Err.invalidInstructionData
 
 end LeanBunker.Entrypoint

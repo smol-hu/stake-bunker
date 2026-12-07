@@ -1,6 +1,6 @@
 mod common;
 
-use common::{for_variant, Harness, PROGRAM_ID};
+use common::{for_variant, variant, Harness, Variant, PROGRAM_ID};
 use solana_instruction::{error::InstructionError, Instruction};
 use solana_keypair::Keypair;
 use solana_message::Message;
@@ -409,7 +409,12 @@ fn approve_tx_size_and_cu() {
         .map(std::path::PathBuf::from)
         .unwrap_or_else(|_| std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../target"));
     std::fs::create_dir_all(&target).unwrap();
-    std::fs::write(target.join("cu.txt"), line).unwrap();
+    // one file per variant, so a Lean run never overwrites the Rust numbers
+    let file = match variant() {
+        Variant::Rust => "cu-rust.txt",
+        Variant::Lean => "cu-lean.txt",
+    };
+    std::fs::write(target.join(file), line).unwrap();
 }
 
 fn bincode_len(tx: &Transaction) -> usize {
