@@ -94,10 +94,12 @@ fn legacy<'a>(signers: &'a [&'a Keypair]) -> impl Fn(&mut Harness, Instruction) 
 }
 
 /// Sends one bunker instruction as given in a v1 transaction (ExecuteWithSigs with 2+ entries
-/// does not fit a legacy one), printing its size.
+/// does not fit a legacy one), printing its size if it succeeds.
 fn v1(h: &mut Harness, ix: Instruction) -> TransactionResult {
     let (res, size) = h.send_v1_raw(&[ix], &[], 600_000);
-    println!("v1 tx {size} bytes");
+    if res.is_ok() {
+        println!("v1 tx {size} bytes"); // only the successful send (expected failures are silent)
+    }
     res
 }
 

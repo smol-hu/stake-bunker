@@ -75,10 +75,15 @@ fn oneshot_replace_key_with_three_sigs_is_the_largest_shape() {
     let fresh = FalconKey::generate();
     let a = Action::ReplaceKey { index: 2, raw_pk: fresh.pk };
     let sigs = f.sigs_for(&a, &[0, 1, 2]);
-    let (res, size) = f.oneshot(&a, &sigs, &[], &[]);
+    // The CLI's limit for 3 signatures (`cli/src/main.rs`: 200_000 * sigs + 100_000). Falcon
+    // verify costs depend on the signature; three slow ones can pass 600k (seen under Lean).
+    const CU_3_SIGS: u32 = 700_000;
+    let ix = ix_execute_with_sigs(&PROGRAM_ID, &f.bunker, &a, &sigs, &[]);
+    let (res, size) = f.h.send_v1(&[ix], &[], CU_3_SIGS);
     assert!(size > LEGACY_LIMIT && size <= V1_LIMIT, "tx size {size}");
     let meta = res.expect("one-shot replace key");
     println!("ONESHOT_REPLACE_KEY_3SIGS tx_bytes={size} cu={}", meta.compute_units_consumed);
+    assert!(meta.compute_units_consumed <= CU_3_SIGS as u64, "cu {}", meta.compute_units_consumed);
     f.keys[2] = fresh;
     // the new key works for a later one-shot (slot 2 signs with the replaced key)
     let a = Action::SetThreshold { threshold: 3 };

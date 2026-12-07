@@ -8,5 +8,6 @@ import LeanBunker.Message
 import LeanBunker.Handlers.Setup
 import LeanBunker.Handlers.Vote
 import LeanBunker.Action
+import LeanBunker.StakeCpi
 import LeanBunker.Handlers.Execute
 import LeanBunker.Entrypoint

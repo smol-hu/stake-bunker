@@ -19,6 +19,7 @@ import LeanBunker.Errors
 import LeanBunker.State
 import LeanBunker.Verifier
 import LeanBunker.Action
+import LeanBunker.StakeCpi
 import LeanBunker.Handlers.Setup
 import LeanBunker.Handlers.Vote
 
@@ -71,16 +72,78 @@ abbrev NONCE_MAX : UInt64 := 0xFFFFFFFFFFFFFFFF
   if t == 0 || t > keyCount then fail .badThreshold
   storeU8 d OFF_THRESHOLD t
 
+/-- The bunker PDA signer into `buf` (`SIGNER_BUF_LEN` bytes), seeds from the bunker's STORED
+    `initializer`, `bunker_id` and `bump` (the fields `checkBunker` checked its address
+    against, so the signing PDA is exactly this bunker; Rust `Custody::of`). -/
+@[inline] def custodySigner (buf : Ptr) (bunker : AccountView) : SolanaM Ptr :=
+  let d := AccountView.dataPtr bunker
+  writeBunkerSigner buf (d + OFF_INITIALIZER) (d + OFF_BUNKER_ID) (d + OFF_BUMP)
+
+/-- Withdraw `lamports` from the stake account named `stakeKey` to the recipient named
+    `recipientKey`. Accounts (`views`, after `bunker, verifier`): stake (w), recipient (w),
+    clock, stake_history, withdrawer (s), stake program; checked in Rust `withdraw` order. -/
+@[noinline] def runWithdraw (views stakeKey recipientKey lamports : UInt64) : SolanaM Unit := do
+  let buf ← stackAlloc SIGNER_BUF_LEN
+  let bunker ← loadU64 views 0
+  let stake ← loadU64 views 16
+  let recipient ← loadU64 views 24
+  let clock ← loadU64 views 32
+  let history ← loadU64 views 40
+  let withdrawer ← loadU64 views 48
+  let program ← loadU64 views 56
+  StakeCpi.checkNamedWritable stake stakeKey
+  StakeCpi.checkNamedWritable recipient recipientKey
+  StakeCpi.checkClock clock
+  StakeCpi.checkStakeHistory history
+  StakeCpi.checkSigner withdrawer
+  StakeCpi.checkStakeProgram program
+  let signer ← custodySigner buf bunker
+  StakeCpi.withdraw stake recipient clock history withdrawer bunker lamports signer
+
+/-- Make `newKey` the withdraw authority of the stake account named `stakeKey`, unless it is the
+    bunker itself (`WithdrawerIsBunker`: the quorum alone would then control the stake, SPEC
+    I20). Accounts: stake (w), clock, withdrawer (s), stake program; Rust
+    `authorize_withdrawer` order. -/
+@[noinline] def runAuthorizeWithdrawer (views stakeKey newKey : UInt64) : SolanaM Unit := do
+  let buf ← stackAlloc SIGNER_BUF_LEN
+  let bunker ← loadU64 views 0
+  let stake ← loadU64 views 16
+  let clock ← loadU64 views 24
+  let withdrawer ← loadU64 views 32
+  let program ← loadU64 views 40
+  StakeCpi.checkNamedWritable stake stakeKey
+  let isBunker ← pubkeyEq newKey (AccountView.keyPtr bunker)
+  if isBunker then fail .withdrawerIsBunker
+  StakeCpi.checkClock clock
+  StakeCpi.checkSigner withdrawer
+  StakeCpi.checkStakeProgram program
+  let signer ← custodySigner buf bunker
+  StakeCpi.authorizeWithdrawer stake clock withdrawer bunker newKey signer
+
+/-- Set the lockup of the stake account named `stakeKey` (fields as decoded: each present iff
+    its flag). Accounts: stake (w), stake program; Rust `set_lockup` order. -/
+@[noinline] def runSetLockup (views stakeKey : UInt64) (hasUnixTs : Bool) (unixTs : UInt64)
+    (hasEpoch : Bool) (epoch : UInt64) (hasCustodian : Bool) (custodian : Ptr) :
+    SolanaM Unit := do
+  let buf ← stackAlloc SIGNER_BUF_LEN
+  let bunker ← loadU64 views 0
+  let stake ← loadU64 views 16
+  let program ← loadU64 views 24
+  StakeCpi.checkNamedWritable stake stakeKey
+  StakeCpi.checkStakeProgram program
+  let signer ← custodySigner buf bunker
+  StakeCpi.setLockup stake bunker hasUnixTs unixTs hasEpoch epoch hasCustodian custodian signer
+
 /-- The stake actions' account checks and CPI, run after the nonce is consumed (Rust
-    `run_stake_action`). Not implemented yet: Withdraw, AuthorizeWithdrawer and SetLockup fail
-    `InvalidInstructionData` (Task 6 fills in these three branches). Key actions: nothing to do. -/
-@[inline] def runStakeAction (_views _n _progId : UInt64) (a : ActionView) : SolanaM Unit := do
+    `run_stake_action`). Every value the CPI uses comes from the decoded (hashed) action bytes;
+    the account count is already exact. Key actions: nothing to do. -/
+@[inline] def runStakeAction (views : UInt64) (a : ActionView) : SolanaM Unit := do
   if a.tag == TAG_WITHDRAW then
-    SolanaM.fail Err.invalidInstructionData
+    runWithdraw views a.stake a.target a.lamports
   else if a.tag == TAG_AUTHORIZE_WITHDRAWER then
-    SolanaM.fail Err.invalidInstructionData
+    runAuthorizeWithdrawer views a.stake a.target
   else if a.tag == TAG_SET_LOCKUP then
-    SolanaM.fail Err.invalidInstructionData
+    runSetLockup views a.stake a.hasUnixTs a.unixTs a.hasEpoch a.epoch a.hasCustodian a.custodian
   else
     pure ()
 
@@ -89,7 +152,7 @@ abbrev NONCE_MAX : UInt64 := 0xFFFFFFFFFFFFFFFF
     for overflow. In `execute.rs` order: unknown tag (`InvalidInstructionData`), exact action
     accounts after `bunker, verifier`, strict decoding, the key action, then `nonce := next`,
     `pending := 0`, `approvals := 0`, then the stake action. -/
-@[noinline] def runAction (views n progId p len next : UInt64) : SolanaM Unit := do
+@[noinline] def runAction (views n p len next : UInt64) : SolanaM Unit := do
   let bunker ← loadU64 views 0
   let verifier ← loadU64 views 8
   let d := AccountView.dataPtr bunker
@@ -109,7 +172,7 @@ abbrev NONCE_MAX : UInt64 := 0xFFFFFFFFFFFFFFFF
   storeU64 d OFF_NONCE next
   storeU8 d OFF_PENDING 0
   storeU8 d OFF_APPROVALS 0
-  runStakeAction views n progId a
+  runStakeAction views a
 
 /-- Execute. Accounts: bunker (w), verifier, then the action's accounts. Data after the tag: the
     encoded action. Requires, in order: `pending == 1` (`NoPending`),
@@ -142,7 +205,7 @@ abbrev NONCE_MAX : UInt64 := 0xFFFFFFFFFFFFFFFF
   unless same do fail .hashMismatch
   let nonce ← loadU64 d OFF_NONCE
   SolanaM.require (nonce != NONCE_MAX) Err.arithmeticOverflow
-  runAction views n progId p len (nonce + 1)
+  runAction views n p len (nonce + 1)
 
 /-- Check the `remaining` ExecuteWithSigs entries from `entry` on: each names a present slot
     below `key_count` (`KeyIndexOutOfRange`) not named before (`seen`, `AlreadyApproved`), and
@@ -207,6 +270,6 @@ decreasing_by
   let nonce ← loadU64 d OFF_NONCE
   SolanaM.require (nonce != NONCE_MAX) Err.arithmeticOverflow
   verifyEntries bunker verifier progId hash (ixPtr + 2) count 0
-  runAction views n progId p len (nonce + 1)
+  runAction views n p len (nonce + 1)
 
 end LeanBunker.Execute

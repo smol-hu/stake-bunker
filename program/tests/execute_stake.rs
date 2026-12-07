@@ -4,7 +4,7 @@
 
 mod common;
 
-use common::{approve_all, budget, stake::*, PROGRAM_ID};
+use common::{approve_all, budget, for_variant, stake::*, variant, PROGRAM_ID};
 use solana_instruction::{error::InstructionError, AccountMeta};
 use solana_keypair::Keypair;
 use solana_message::Message;
@@ -305,6 +305,80 @@ fn sysvars_program_signer_and_writable_checked() {
     assert_eq!(bunker_err(r), InstructionError::IncorrectProgramId);
 
     assert_eq!(f.st().pending, 1);
+    assert_eq!(f.h.balance(&to), 0);
+}
+
+#[test]
+fn stake_account_checks_run_in_order() {
+    // Every account wrong at once, then fixed one at a time: each step reports the next
+    // check in order (stake named, stake writable, recipient named, recipient writable,
+    // clock, stake_history, withdrawer signs, stake program). Pins the order across variants.
+    let mut f = setup();
+    let stake = f.stake;
+    let w = f.w.insecure_clone();
+    let to = Pubkey::new_unique();
+    let other = Pubkey::new_unique();
+    let ro = |k: Pubkey| AccountMeta::new_readonly(k, false);
+    let wr = |k: Pubkey| AccountMeta::new(k, false);
+    let ia = InstructionError::InvalidArgument;
+    let mismatch = is(BunkerError::AccountMismatch);
+
+    let a = withdraw(&stake, &to, SOL);
+    f.approve_all(&a, &[0, 1]);
+    let mut v = vec![
+        ro(other),
+        ro(other),
+        ro(sysvar::stake_history::ID),
+        ro(sysvar::clock::ID),
+        ro(w.pubkey()),
+        ro(solana_sdk_ids::system_program::ID),
+    ];
+    let steps: Vec<(usize, AccountMeta, InstructionError)> = vec![
+        (0, ro(stake), mismatch.clone()),
+        (0, wr(stake), ia.clone()),
+        (1, ro(to), mismatch.clone()),
+        (1, wr(to), ia.clone()),
+        (2, ro(sysvar::clock::ID), ia.clone()),
+        (3, ro(sysvar::stake_history::ID), ia.clone()),
+        (4, AccountMeta::new_readonly(w.pubkey(), true), InstructionError::MissingRequiredSignature),
+        (5, ro(stake_program::ID), InstructionError::IncorrectProgramId),
+    ];
+    for (i, fix, want) in steps {
+        let signers: &[&Keypair] = if v[4].is_signer { &[&w] } else { &[] };
+        assert_eq!(bunker_err(f.exec(&a, &v, signers)), want, "withdraw, before fixing account {i}");
+        v[i] = fix;
+    }
+    assert_eq!(v, withdraw_accounts(&stake, &to, &w.pubkey()));
+
+    // AuthorizeWithdrawer: stake named and writable, then WithdrawerIsBunker, then clock,
+    // withdrawer signs, stake program.
+    let to_bunker = Action::AuthorizeWithdrawer { stake: stake.to_bytes(), new_withdrawer: f.bunker.to_bytes() };
+    f.approve_all(&to_bunker, &[0, 1]);
+    let bad = [ro(other), ro(sysvar::stake_history::ID), ro(w.pubkey()), ro(solana_sdk_ids::vote::ID)];
+    assert_eq!(bunker_err(f.exec(&to_bunker, &bad, &[])), mismatch);
+    let mut v = bad.to_vec();
+    v[0] = ro(stake);
+    assert_eq!(bunker_err(f.exec(&to_bunker, &v, &[])), ia);
+    v[0] = wr(stake);
+    assert_eq!(bunker_err(f.exec(&to_bunker, &v, &[])), is(BunkerError::WithdrawerIsBunker));
+    let b = Action::AuthorizeWithdrawer { stake: stake.to_bytes(), new_withdrawer: [9; 32] };
+    f.approve_all(&b, &[0, 1]);
+    assert_eq!(bunker_err(f.exec(&b, &v, &[])), ia);
+    v[1] = ro(sysvar::clock::ID);
+    assert_eq!(bunker_err(f.exec(&b, &v, &[])), InstructionError::MissingRequiredSignature);
+    v[2] = AccountMeta::new_readonly(w.pubkey(), true);
+    assert_eq!(bunker_err(f.exec(&b, &v, &[&w])), InstructionError::IncorrectProgramId);
+
+    // SetLockup: stake named, stake writable, then stake program.
+    let c = set_lockup(&stake, Some(0), Some(0), None);
+    f.approve_all(&c, &[0, 1]);
+    let not_stake = ro(solana_sdk_ids::system_program::ID);
+    assert_eq!(bunker_err(f.exec(&c, &[ro(other), not_stake.clone()], &[])), mismatch);
+    assert_eq!(bunker_err(f.exec(&c, &[ro(stake), not_stake.clone()], &[])), ia);
+    assert_eq!(bunker_err(f.exec(&c, &[wr(stake), not_stake], &[])), InstructionError::IncorrectProgramId);
+
+    assert_eq!(f.st().pending, 1);
+    assert_eq!(meta(&f.h, &stake).epoch, u64::MAX);
     assert_eq!(f.h.balance(&to), 0);
 }
 
@@ -725,7 +799,8 @@ fn execute_stake_cu_and_size() {
     let w = f.w.insecure_clone();
     let measure = |f: &mut Fixture, a: &Action, accts: &[AccountMeta], signers: &[&Keypair], tag: &str| {
         let ix = ix_execute(&PROGRAM_ID, &f.bunker, a, accts);
-        let msg = Message::new(&[budget(), ix], Some(&f.h.payer.pubkey()));
+        // built by hand, so the Lean verifier account is added here (identity under Rust)
+        let msg = Message::new(&for_variant(&[budget(), ix]), Some(&f.h.payer.pubkey()));
         let mut all: Vec<&Keypair> = vec![&f.h.payer];
         all.extend_from_slice(signers);
         let tx = Transaction::new(&all, msg, f.h.svm.latest_blockhash());
@@ -733,7 +808,7 @@ fn execute_stake_cu_and_size() {
         let meta = f.h.svm.send_transaction(tx).expect(tag);
         f.h.svm.expire_blockhash();
         assert!(len <= 1232, "{tag}: tx {len} bytes");
-        println!("{tag} tx_bytes={len} cu={}", meta.compute_units_consumed);
+        println!("{tag} variant={:?} tx_bytes={len} cu={}", variant(), meta.compute_units_consumed);
     };
 
     let to = Pubkey::new_unique();
