@@ -54,7 +54,15 @@ def expectedHeadline : List Name := [
   `LeanBunker.Model.trace_nonce_monotone,
   `LeanBunker.Model.I6_no_signature_across_executions,
   `LeanBunker.Model.I8_oneshot_survives_interleaving,
-  `LeanBunker.Model.trace_invariants
+  `LeanBunker.Model.trace_invariants,
+  -- Proofs/VerifierPin.lean
+  `LeanBunker.Proofs.checkVerifier_ok,
+  `LeanBunker.Proofs.cpiVerify_pinned,
+  `LeanBunker.Proofs.cpiPrepare_pinned,
+  `LeanBunker.Proofs.verify_cpi_targets_pinned_verifier,
+  -- Proofs/VerifierPinWitness.lean
+  `LeanBunker.Proofs.cpiVerify_reaches_verifier_cpi,
+  `LeanBunker.Proofs.cpiPrepare_reaches_verifier_cpi
 ]
 
 /-- Whether `n` is a headline theorem name: last component `I<digit>...` or `trace_...`, or

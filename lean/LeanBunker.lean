@@ -16,4 +16,7 @@ import LeanBunker.Model.Step
 import LeanBunker.Model.Theorems
 import LeanBunker.Model.Trace
 import LeanBunker.Model.Witness
+import LeanBunker.Proofs.Basic
 import LeanBunker.Proofs.Assumptions
+import LeanBunker.Proofs.VerifierPin
+import LeanBunker.Proofs.VerifierPinWitness
