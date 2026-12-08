@@ -81,10 +81,28 @@ def callee_proposes_no_nonce_change : Assumption where
     window-disjointness hypothesis the runtime does enforce was not done."
   discharged := false
 
+/-- **Runtime rule (Agave `MAX_RETURN_DATA`; lean-svm does not enforce it on a callee).** -/
+def callee_return_data_within_max : Assumption where
+  name := "callee_return_data_within_max"
+  statement := "Return data the CPI callee model (the state's cpiReturnDataHandler) gives is at \
+    most 1024 bytes, for every memory and invocation (hypothesis `hmax` of \
+    cpiVerify_true_only_if_verifier_answered_one, as `ReturnDataWithinMax` below)."
+  justification := "Agave's sol_set_return_data rejects data longer than MAX_RETURN_DATA = 1024 \
+    bytes (lean-svm's sysSetReturnData too), so no callee can leave more; lean-svm's \
+    cpiReturnDataHandler is an arbitrary function. The proof uses only that the data is shorter \
+    than 2^64 bytes (the bunker compares the length as a u64)."
+  discharged := false
+
 /-- Every recorded assumption, for the docs and the report. -/
 def entries : List Assumption :=
   [verifier_program_is_falcon_verify, falcon_signature_bound_to_nonce, accounts_above_stack,
-    stack_has_room, callee_proposes_no_nonce_change]
+    stack_has_room, callee_proposes_no_nonce_change, callee_return_data_within_max]
+
+/-- The hypothesis `hmax`, named: every return data the callee model `r` gives is at most
+    `MAX_RETURN_DATA = 1024` bytes. Justification: `callee_return_data_within_max`. -/
+def ReturnDataWithinMax
+    (r : (UInt64 → UInt8) → CpiInvocation → Option (List UInt8 × List UInt8)) : Prop :=
+  ∀ mem inv pid rdata, r mem inv = some (pid, rdata) → rdata.length ≤ 1024
 
 /-- The I6 hypothesis `honly`, named: the oracle accepts `σ` for key `k` and hash `hash` only at
     nonce `N`. Justification: `falcon_signature_bound_to_nonce`. -/

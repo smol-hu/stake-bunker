@@ -191,7 +191,8 @@ theorem cpiVerify_pinned (verifier pk sig msg msgLen : UInt64) (s : SvmState)
   refine DependsOnly.bind_free (writeInstruction_hfree _ _ _ _ _ _) fun _ s7 h7 => ?_
   have hlt := s.stackSp.toNat_lt
   have e40 : (buf + 40).toNat = buf.toNat + 40 := toNat_add (by simp; omega)
-  have e41 : (buf + 40 + 1).toNat = buf.toNat + 41 := by rw [toNat_add (by rw [e40]; simp; omega), e40]; rfl
+  have e41 : (buf + 40 + 1).toNat = buf.toNat + 41 := by
+    rw [toNat_add (by rw [e40]; simp; omega), e40]; rfl
   have e1065 : (buf + 40 + 1025).toNat = buf.toNat + 1065 := by
     rw [toNat_add (by rw [e40]; simp; omega), e40]; rfl
   have e1731 : (buf + 40 + 1691).toNat = buf.toNat + 1731 := by
@@ -203,7 +204,8 @@ theorem cpiVerify_pinned (verifier pk sig msg msgLen : UInt64) (s : SvmState)
     (by rw [e41]; simp; omega)
   have m5 := MemAbove.memcpy h5 (lo := s.stackSp.toNat) (by rw [e1065]; simp; omega)
     (by rw [e1065]; simp; omega)
-  have m6 := MemAbove.memcpy h6 (lo := s.stackSp.toNat) (by rw [e1731]; omega) (by rw [e1731]; omega)
+  have m6 := MemAbove.memcpy h6 (lo := s.stackSp.toNat) (by rw [e1731]; omega)
+    (by rw [e1731]; omega)
   have w7 := writeInstruction_ok_spec _ _ _ _ _ _ _ _ (by omega) h7
   have m7 : MemAbove s.stackSp.toNat s6 s7 := fun x hx =>
     w7.2.2.2.2.2.2.2.2.2 x (fun hs => by unfold inSpanNat at hs; omega)
@@ -374,9 +376,11 @@ theorem checkVerifier_ok {acc : AccountView} {s s' : SvmState} {u : Unit}
     in `s`); quantifying over all pairs of handlers means: whatever return code and writes any
     non-verifier program would give, and whether or not a CPI to it happened, nothing observable
     depends on them, so every CPI that can affect the run is an invocation of the program whose
-    id is `VERIFIER_ID`, passing no account metas, no account infos and no signer seeds. (A CPI to another program whose answer were ignored entirely would
-    also pass this test; neither function has such a CPI — each makes exactly one, and it is
-    `ToVerifier`, see the proof of `cpiVerify_pinned`.)
+    id is `VERIFIER_ID`, passing no account metas, no account infos and no signer seeds. (A CPI
+    to another program whose answer were ignored entirely would also pass this test; neither
+    function has such a CPI — each makes exactly one, and it is `ToVerifier`, see the proof of
+    `cpiVerify_pinned`.) The callee's return data is pinned separately:
+    `cpiVerify_true_verifier_answer` (`Proofs/VerdictOrigin.lean`).
     FUNCTION-LEVEL ONLY: `hkey` is what `checkVerifier_ok` gives where `checkVerifier` runs, but
     the frame from there to the call sites (that the key bytes are still `VERIFIER_ID` when
     `approve` / `propose` / `addKey` / `executeWithSigs` reach `cpiVerify` / `cpiPrepare`) is NOT
