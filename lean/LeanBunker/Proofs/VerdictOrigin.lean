@@ -12,11 +12,11 @@
   and the key, signature and message `cpiVerify` was given (under the premise that those lie at
   or above the stack pointer, `VerifyInputsAbove`: discharged for `Vote.verifySlot` by
   `verifySlot_ok_only_if_verifier_answered_one` (hence `approve`, `propose`); still a premise of
-  this generic theorem; `executeWithSigs` uses verifySlot per entry but no loop-level statement),
-  and
-  the return-data handler answered `inv` with a program id whose 32 reported bytes (`pad32`) are
-  `VERIFIER_ID`'s and data starting with byte 1 whose length is 1 as a u64; with Agave's
-  1024-byte return-data cap (`Assumptions.ReturnDataWithinMax`) the data is exactly `[1]`.
+  the generic `cpiVerify` theorems; `executeWithSigs` uses verifySlot per entry, but no
+  loop-level statement is proved), and the return-data handler answered `inv` with a program id
+  whose 32 reported bytes (`pad32`) are `VERIFIER_ID`'s and data starting with byte 1 whose
+  length is 1 as a u64; with Agave's 1024-byte return-data cap
+  (`Assumptions.ReturnDataWithinMax`) the data is exactly `[1]`.
   Likewise for `cpiPrepare` (Prepare tag 0 and the raw key; 1024 bytes of data).
   What code runs at `VERIFIER_ID` is outside lean-svm's model and stays the deployment assumption
   `Assumptions.verifier_program_is_falcon_verify`.
@@ -162,8 +162,8 @@ open VerifierPin VerdictOrigin in
       `sig` and the `msgLen` bytes at `msg` in `s`. `VerifyInputsAbove` is a premise of this
       conjunct only: discharged for `Vote.verifySlot` by
       `verifySlot_ok_only_if_verifier_answered_one` (hence `approve`, `propose`); still a
-      premise of this generic theorem; `executeWithSigs` uses verifySlot per entry but no
-      loop-level statement;
+      premise of this generic theorem; `executeWithSigs` uses verifySlot per entry, but no
+      loop-level statement is proved;
     * the return-data handler (`t`'s, which is `s`'s) answered `inv` with `some (pid, rdata)`,
       `rdata`'s first byte 1 and its length 1 as a u64, and `pad32 pid` (the 32 program-id bytes
       the runtime reports back) `VERIFIER_ID`'s 32 bytes. In the model that makes `pid` a list of
@@ -234,8 +234,8 @@ open VerifierPin in
     the premise `VerifyInputsAbove` that those lie at or above the stack pointer (a premise of
     that conjunct: discharged for `Vote.verifySlot` by
     `verifySlot_ok_only_if_verifier_answered_one` (hence `approve`, `propose`); still a premise
-    of this generic theorem; `executeWithSigs` uses verifySlot per entry but no loop-level
-    statement); and the return-data handler answered `inv` with exactly
+    of this generic theorem; `executeWithSigs` uses verifySlot per entry, but no loop-level
+    statement is proved); and the return-data handler answered `inv` with exactly
     `some (pid, [1])`, `pad32 pid` (the program id the runtime reports) being `VERIFIER_ID`'s
     32 bytes (see `cpiVerify_true_verifier_answer` on `pid`'s length).
     In lean-svm "the callee at `VERIFIER_ID` answered `[1]`" means exactly this handler answer;
