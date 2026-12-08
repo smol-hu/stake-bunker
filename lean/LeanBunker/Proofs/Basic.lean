@@ -4,7 +4,11 @@
 
   **What a CPI is in lean-svm.** `sysInvokeSignedC` decodes a `CpiInvocation` from memory and
   asks the state's `cpiHandler : (mem, inv) ↦ (rc, proposedMem)` for the callee's answer; that is
-  the only place the handler is read. Every theorem here quantifies over ALL handlers.
+  the only place the handler is read. On success it also replaces the return data with the answer
+  of a second state field, `cpiReturnDataHandler : (mem, inv) ↦ Option (programId, data)`
+  (lean-svm d27a8bf). `Handler` here is `cpiHandler` only; `cpiReturnDataHandler` is kept as it is
+  in the state. Every theorem here quantifies over ALL handlers (and, being about every state,
+  over every `cpiReturnDataHandler`).
 
   * `HFree m`: `m` makes no CPI. Running it under any handler `h` is the run under the state's own
     handler with `h` installed (both on success and on failure).
@@ -14,7 +18,8 @@
     satisfies `P`: if `m` reached an invocation outside `P`, a handler answering it with `rc = 1`
     and one answering it with `rc = 0` would differ there (every CPI call site of the bunker checks
     `rc == 0`). With `P = fun _ _ => False` it says the outcome does not depend on the handler at
-    all: no CPI is reached.
+    all: no CPI is reached. (Both runs use the state's own `cpiReturnDataHandler`; the argument
+    needs only `rc`, which is `cpiHandler`'s.)
   * `Frame R d m`: the success-path footprint. Started with at least `d` bytes of stack below the
     stack pointer, a successful run keeps the handler and the caller program id, lowers the stack
     pointer by at most `d`, and changes no byte at or above the entry stack pointer except in `R`.
@@ -212,11 +217,12 @@ theorem sysMemcpy (dst src len : UInt64) : HFree (LeanSVM.sysMemcpy dst src len)
 theorem memcpy (dst src len : UInt64) : HFree (LeanSVM.memcpy dst src len) := sysMemcpy dst src len
 
 theorem sysMemcmp (a b len r : UInt64) : HFree (LeanSVM.sysMemcmp a b len r) := by
-  intro s h; unfold LeanSVM.sysMemcmp; rw [memcmpLoop_withH]; rfl
+  intro s h; unfold LeanSVM.sysMemcmp; rw [memcmpLoop_withH]
+  simp only [writeU32_withH, stepH_ite, stepH_ok, stepH_err]
 
 theorem sha256 (v n r : UInt64) : HFree (LeanSVM.sha256 v n r) := by
   intro s h; unfold LeanSVM.sha256 sysSha256
-  simp only [readSliceVec_withH, writeBytes_withH, stepH_ite, stepH_ok]
+  simp only [readSliceVec_withH, writeBytes_withH, stepH_ite, stepH_ok, stepH_err]
 
 theorem createProgramAddress (a b c d : UInt64) :
     HFree (LeanSVM.createProgramAddress a b c d) := by
@@ -227,7 +233,7 @@ theorem createProgramAddress (a b c d : UInt64) :
   · rfl
   · cases decodeSignerSeedGroup s.mem a b.toNat with
     | none => rfl
-    | some sb => dsimp only; simp only [stepH_ite, stepH_ok]
+    | some sb => dsimp only; simp only [stepH_ite, stepH_ok, stepH_err]
 
 theorem getReturnData (a b c : UInt64) : HFree (LeanSVM.getReturnData a b c) := by
   intro s h; unfold LeanSVM.getReturnData sysGetReturnData

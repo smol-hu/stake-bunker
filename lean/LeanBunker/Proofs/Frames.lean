@@ -152,7 +152,7 @@ theorem Frame.sha256 (R : UInt64 → Prop) (d : Nat) (v n out : UInt64)
   intro s a s' hd hr
   unfold LeanSVM.sha256 sysSha256 at hr
   split at hr
-  · cases hr; exact ⟨rfl, rfl, Nat.le_refl _, Nat.le_add_right _ _, fun _ _ _ => rfl⟩
+  · cases hr
   · cases hr
     exact Frame.writeBytesStep d out _ (Sha256.hash_length _) hw hR s hd
 

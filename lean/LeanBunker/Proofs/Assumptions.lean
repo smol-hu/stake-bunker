@@ -3,9 +3,10 @@
   itself does not check at run time, in one place, each with a one-line justification.
 
   Two kinds:
-  * deployment / cryptographic assumptions that no theorem here can state over lean-svm (its
-    CPI model has no callee return data, and a program's code is outside the model): recorded
-    as `Assumption` entries (`entries` below), NOT used as Lean hypotheses and NOT discharged;
+  * deployment / cryptographic assumptions that no theorem here can state over lean-svm (a
+    program's code is outside its model; a CPI's callee is the state's handler functions):
+    recorded as `Assumption` entries (`entries` below), NOT used as Lean hypotheses and NOT
+    discharged;
   * hypotheses that do appear in theorem statements: named `Prop`s, each with its justification.
     A theorem that takes one of these as an argument holds only where it holds.
 
@@ -31,8 +32,10 @@ def verifier_program_is_falcon_verify : Assumption where
   statement := "The code at VERIFIER_ID is falcon-verify at the recorded sha256 and is not \
     upgraded."
   justification := "Nothing on chain enforces it: the devnet deploy is upgradeable, and lean-svm \
-    models a CPI's callee as an arbitrary handler without return data, so the proofs show only \
-    that the bunker CALLS VERIFIER_ID and CHECKS what it reads back, never what VERIFIER_ID runs."
+    models a CPI's callee as arbitrary functions of (memory, invocation), not as code \
+    (cpiHandler: return code and writes; cpiReturnDataHandler: return data), so the proofs show \
+    only that the bunker CALLS VERIFIER_ID and CHECKS what it reads back, never what VERIFIER_ID \
+    runs."
   discharged := false
 
 /-- **Cryptographic (I6).** -/

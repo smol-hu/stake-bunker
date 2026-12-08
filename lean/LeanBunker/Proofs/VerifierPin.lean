@@ -61,37 +61,21 @@ theorem cpiVerify_tail_hfree (buf : Ptr) (rc : UInt64) :
 theorem toNat_add {a k : UInt64} (h : a.toNat + k.toNat < 2 ^ 64) :
     (a + k).toNat = a.toNat + k.toNat := u64_add_toNat_noWrap h
 
-/-! #### Return-data fields are untouched before the read -/
+/-! #### Return-data fields are untouched after the CPI -/
 
-/-- `m` leaves the return-data fields as they were. -/
-def KeepsRD {α : Type} (m : SolanaM α) : Prop :=
-  ∀ s a s', m s = .ok a s' →
-    s'.returnData = s.returnData ∧ s'.returnDataProgramId = s.returnDataProgramId
+/-- Writing bytes leaves the return data as it was. -/
+theorem writeBytes_returnData (s : SvmState) (p : UInt64) (bs : List UInt8) :
+    (s.writeBytes p bs).returnData = s.returnData := by
+  induction bs generalizing s p with
+  | nil => rfl
+  | cons b bs ih => simp only [SvmState.writeBytes]; exact ih _ _
 
-theorem KeepsRD.memcpy (d src l : UInt64) : KeepsRD (LeanSVM.memcpy d src l) := by
-  intro s a s' h
-  unfold LeanSVM.memcpy sysMemcpy at h
-  split at h
-  · cases h
-  · simp only [SvmStep.ok.injEq, true_and] at h
-    subst h
-    suffices ∀ (n : Nat) (st : SvmState), (sysMemcpy.loop d src l n st).returnData = st.returnData ∧
-        (sysMemcpy.loop d src l n st).returnDataProgramId = st.returnDataProgramId from this _ _
-    intro n; induction n with
-    | zero => intro st; exact ⟨rfl, rfl⟩
-    | succ k ih => intro st; simp only [sysMemcpy.loop]; exact ih _
-
-theorem KeepsRD.writeInstruction (a b c d e f : UInt64) :
-    KeepsRD (CPI.writeInstruction a b c d e f) := by
-  intro s u s' h
-  unfold CPI.writeInstruction storeU64 rawStoreU64 at h
-  simp only [Bind.bind, SolanaM.bind] at h; cases h; exact ⟨rfl, rfl⟩
-
-theorem KeepsRD.invoke (ix ip il sp sl : UInt64) : KeepsRD (sysInvokeSignedC ix ip il sp sl) := by
-  intro s a s' h
-  unfold sysInvokeSignedC at h
-  repeat' (first | (split at h) | (dsimp only at h))
-  all_goals (first | (cases h; exact ⟨rfl, rfl⟩) | (simp only [SvmStep.ok.injEq] at h; obtain ⟨_, rfl⟩ := h; exact ⟨rfl, rfl⟩))
+/-- Writing bytes leaves the return-data program id as it was. -/
+theorem writeBytes_returnDataProgramId (s : SvmState) (p : UInt64) (bs : List UInt8) :
+    (s.writeBytes p bs).returnDataProgramId = s.returnDataProgramId := by
+  induction bs generalizing s p with
+  | nil => rfl
+  | cons b bs ih => simp only [SvmState.writeBytes]; exact ih _ _
 
 /-! #### Reading 32 written bytes as four words -/
 
@@ -286,18 +270,20 @@ open VerifierPin in
     length 1 (compared as a u64), its byte was 1, and its program id (the 32 bytes the syscall
     writes, i.e. `pad32 returnDataProgramId`, read as `keyIs` reads it) was `VERIFIER_ID`.
 
-    In lean-svm's model a CPI does not set return data (`sysInvokeSignedC` changes only memory
-    and the allocation counter), and no other step of `cpiVerify` touches the return-data fields,
-    so the data read is the state's `returnData` / `returnDataProgramId` on entry; the conclusion is
-    stated about those. This is a property of the bunker's code (what it checks before using the
-    verdict), NOT a claim that the verdict came from the verifier program: lean-svm cannot express
-    a callee leaving return data, so nothing here connects the data to `falcon-verify`'s
-    execution. -/
+    Since lean-svm d27a8bf a successful CPI (`sysInvokeSignedC`) replaces the return data with
+    the callee's answer, the state's `cpiReturnDataHandler` (cleared when it answers `none` or
+    empty data; `sysInvokeSignedC_returnData_spec`). No step of `cpiVerify` after the CPI touches
+    the return-data fields, so the data read is the return data right after the CPI, which is
+    also the return data of the final state `s'`; the conclusion is stated about
+    `s'.returnData` / `s'.returnDataProgramId`. This is a property of the bunker's code (what it
+    checks before using the verdict). It does not say which CPI or which handler answer produced
+    that return data, and nothing here says what code runs at `VERIFIER_ID`
+    (`Assumptions.verifier_program_is_falcon_verify`). -/
 theorem cpiVerify_true_only_after_checks (verifier pk sig msg msgLen : UInt64) (s s' : SvmState)
     (hsp : 1896 ≤ s.stackSp.toNat)
     (h : cpiVerify verifier pk sig msg msgLen s = .ok true s') :
-    UInt64.ofNat s.returnData.length = 1 ∧ s.returnData.head? = some 1 ∧
-      wordsLE (pad32 s.returnDataProgramId) = verifierKey := by
+    UInt64.ofNat s'.returnData.length = 1 ∧ s'.returnData.head? = some 1 ∧
+      wordsLE (pad32 s'.returnDataProgramId) = verifierKey := by
   unfold cpiVerify at h
   simp only [bind_ok_iff] at h
   obtain ⟨buf, s1, h1, _, s2, h2, _, s3, h3, _, s4, h4, _, s5, h5, _, s6, h6, _, s7, h7,
@@ -305,15 +291,7 @@ theorem cpiVerify_true_only_after_checks (verifier pk sig msg msgLen : UInt64) (
   obtain ⟨hbuf, rfl⟩ := (stackAlloc_ok_iff _ _ _ _).mp h1
   obtain ⟨-, rfl⟩ := (require_ok_iff _ _ _ _ _).mp h2
   obtain ⟨-, rfl⟩ := (storeU8_ok_iff _ _ _ _ _ _).mp h3
-  have r4 := KeepsRD.memcpy _ _ _ _ _ _ h4
-  have r5 := KeepsRD.memcpy _ _ _ _ _ _ h5
-  have r6 := KeepsRD.memcpy _ _ _ _ _ _ h6
-  have r7 := KeepsRD.writeInstruction _ _ _ _ _ _ _ _ _ h7
-  have r8 := KeepsRD.invoke _ _ _ _ _ _ _ _ h8
-  have rd : s8.returnData = s.returnData := by
-    rw [r8.1, r7.1, r6.1, r5.1, r4.1]; rfl
-  have rdp : s8.returnDataProgramId = s.returnDataProgramId := by
-    rw [r8.2, r7.2, r6.2, r5.2, r4.2]; rfl
+  -- the state right after the CPI is `s9` (the `require` keeps it)
   obtain ⟨-, rfl⟩ := (require_ok_iff _ _ _ _ _).mp h9
   have hb : buf.toNat + 1896 = s.stackSp.toNat := by
     rw [hbuf, show ((1896 : UInt64) + 7) &&& 0xFFFFFFFFFFFFFFF8 = 1896 by decide,
@@ -324,7 +302,6 @@ theorem cpiVerify_true_only_after_checks (verifier pk sig msg msgLen : UInt64) (
   have e1888 : (buf + 1888).toNat = buf.toNat + 1888 := toNat_add (by simp; omega)
   -- the read-back
   unfold getReturnData sysGetReturnData at h10
-  rw [rd, rdp] at h10
   dsimp only at h10
   split at h10
   next hz =>
@@ -332,7 +309,7 @@ theorem cpiVerify_true_only_after_checks (verifier pk sig msg msgLen : UInt64) (
     simp only [SvmStep.ok.injEq] at h10
     obtain ⟨rfl, rfl⟩ := h10
     obtain ⟨hn, -⟩ := (require_ok_iff _ _ _ _ _).mp h11
-    have : s.returnData.length = 0 := by
+    have : s9.returnData.length = 0 := by
       have := beq_iff_eq.mp hz; simp at this; simp [this]
     rw [this] at hn; simp at hn
   next hz =>
@@ -342,33 +319,36 @@ theorem cpiVerify_true_only_after_checks (verifier pk sig msg msgLen : UInt64) (
       simp only [SvmStep.ok.injEq] at h10
       obtain ⟨rfl, rfl⟩ := h10
       obtain ⟨hn, rfl⟩ := (require_ok_iff _ _ _ _ _).mp h11
-      have hpos : 0 < s.returnData.length := by
+      have hpos : 0 < s9.returnData.length := by
         apply Nat.pos_of_ne_zero; intro h0; apply hz; simp [h0]
       obtain ⟨rfl, hk⟩ := keyIs_ok h12
       obtain ⟨hbt, rfl⟩ := (require_ok_iff _ _ _ _ _).mp h13
       obtain ⟨rfl, rfl⟩ := (loadU8_ok_iff _ _ _ _ _).mp h14
-      refine ⟨beq_iff_eq.mp hn, ?_, ?_⟩
-      · -- the verdict byte read is the first return-data byte
-        split at h
-        · rename_i hv
+      split at h
+      · rename_i hv
+        -- the final state is the read-back state, whose return data is the post-CPI state's
+        obtain ⟨-, rfl⟩ := (pure_ok_iff _ _ _ _).mp h
+        simp only [writeBytes_returnData, writeBytes_returnDataProgramId]
+        refine ⟨beq_iff_eq.mp hn, ?_, ?_⟩
+        · -- the verdict byte read is the first return-data byte
           have hv' := beq_iff_eq.mp hv
-          have hmin : min (1 : UInt64).toNat s.returnData.length = 1 := by simp; omega
+          have hmin : min (1 : UInt64).toNat s9.returnData.length = 1 := by simp; omega
           rw [hmin] at hv'
           unfold SvmState.readU8 at hv'
           rw [u64_add_0, SvmState.writeBytes_mem_outside _ (buf + 1856) _ (buf + 1888)
             (by rw [pad32_length, e1856]; omega) (by rw [pad32_length, e1856, e1888]; omega)] at hv'
-          have := writeBytes_mem_at s9 (buf + 1888) (s.returnData.take 1)
+          have := writeBytes_mem_at s9 (buf + 1888) (s9.returnData.take 1)
             (by simp; omega) 0 (by simp; omega)
           rw [u64_add_0] at this
           rw [this] at hv'
-          cases hr : s.returnData with
+          cases hr : s9.returnData with
           | nil => simp [hr] at hpos
           | cons x xs => rw [hr] at hv'; simp at hv'; simp [hv']
-        · rw [bind_ok_iff] at h
-          obtain ⟨_, _, _, h⟩ := h
-          simp at h
-      · rw [← readPubkey_writeBytes32 _ (buf + 1856) _ (pad32_length _) (by rw [e1856]; omega)]
-        exact hk.mp hbt
+        · rw [← readPubkey_writeBytes32 _ (buf + 1856) _ (pad32_length _) (by rw [e1856]; omega)]
+          exact hk.mp hbt
+      · rw [bind_ok_iff] at h
+        obtain ⟨_, _, _, h⟩ := h
+        simp at h
 
 /-- `checkVerifier` (run by every handler that takes the verifier account, before any CPI) passes
     only if the account's key is `VERIFIER_ID`, and changes nothing: it discharges the `hkey`
@@ -388,12 +368,13 @@ theorem checkVerifier_ok {acc : AccountView} {s s' : SvmState} {u : Unit}
     the stack pointer, with stack room for the call's buffer:
     the outcome of `cpiVerify` / `cpiPrepare` (result or error code, and the whole final state
     except the handler field) is the same under ANY two CPI handlers that answer every
-    `ToVerifier` invocation alike. lean-svm models the callee of every CPI as the state's
-    `cpiHandler`, an arbitrary function of (memory, invocation); quantifying over all pairs of
-    handlers means: whatever any non-verifier program would do, and whether or not a CPI to it
-    happened, nothing observable depends on it, so every CPI that can affect the run is an
-    invocation of the program whose id is `VERIFIER_ID`, passing no account metas, no account
-    infos and no signer seeds. (A CPI to another program whose answer were ignored entirely would
+    `ToVerifier` invocation alike. lean-svm models the callee's return code and memory writes in
+    every CPI as the state's `cpiHandler`, an arbitrary function of (memory, invocation) (the
+    callee's return data is a second field, `cpiReturnDataHandler`, which both runs keep as it is
+    in `s`); quantifying over all pairs of handlers means: whatever return code and writes any
+    non-verifier program would give, and whether or not a CPI to it happened, nothing observable
+    depends on them, so every CPI that can affect the run is an invocation of the program whose
+    id is `VERIFIER_ID`, passing no account metas, no account infos and no signer seeds. (A CPI to another program whose answer were ignored entirely would
     also pass this test; neither function has such a CPI — each makes exactly one, and it is
     `ToVerifier`, see the proof of `cpiVerify_pinned`.)
     FUNCTION-LEVEL ONLY: `hkey` is what `checkVerifier_ok` gives where `checkVerifier` runs, but

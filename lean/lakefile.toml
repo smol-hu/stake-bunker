@@ -5,7 +5,7 @@ defaultTargets = ["LeanBunker", "LeanBunkerTest"]
 [[require]]
 name = "lean-svm"
 git = "https://github.com/aeyakovenko/lean-svm"
-rev = "2cf9ab1ce3e8d8af664d78259e9ca67a82a0346b"
+rev = "d27a8bfacfc44fbea9cdfab2d3d5dbf17523763a"
 
 [[lean_lib]]
 name = "LeanBunker"

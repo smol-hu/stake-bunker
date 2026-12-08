@@ -80,7 +80,7 @@ theorem actionHash_ok {p len out : UInt64} {s s' : SvmState} {u : Unit}
     simp only [UInt64.reduceToNat]; omega
   unfold LeanSVM.sha256 sysSha256 at h4
   split at h4
-  · cases h4; obtain ⟨h, -⟩ := (require_ok_iff _ _ _ _ _).mp h5; simp at h
+  · cases h4
   · cases h4
     obtain ⟨-, rfl⟩ := (require_ok_iff _ _ _ _ _).mp h5
     rw [readPubkey_writeBytes32 _ _ _ (Sha256.hash_length _) hout]
