@@ -2,9 +2,9 @@
 
 > **Unaudited. Devnet demo only. Do not use with real funds.**
 
-lean-bunker is the stake-bunker program of [SPEC.md](SPEC.md) written in Lean 4 (`lean/LeanBunker/`) and compiled to an sBPF v3 `.so` by [lean-svm](https://github.com/aeyakovenko/lean-svm) (rev `2cf9ab1`). Lean code cannot verify Falcon-512 itself, so it calls a small Rust program, `falcon-verify` (`verifier/`), over CPI. `falcon-verify` wraps the `solana-falcon512` crate and returns its verdict as return data. Behaviour, instruction data, the 3192-byte account layout, PDA seeds, the approval message and the error codes are those of SPEC v1. The only on-chain difference is one extra account, the pinned `falcon-verify` program ([SPEC Appendix A](SPEC.md#appendix-a-lean-bunker)).
+lean-bunker is the stake-bunker program of [SPEC.md](SPEC.md) written in Lean 4 (`lean/LeanBunker/`) and compiled to an sBPF v3 `.so` by [lean-svm](https://github.com/aeyakovenko/lean-svm) (rev `d27a8bf`). Lean code cannot verify Falcon-512 itself, so it calls a small Rust program, `falcon-verify` (`verifier/`), over CPI. `falcon-verify` wraps the `solana-falcon512` crate and returns its verdict as return data. Behaviour, instruction data, the 3192-byte account layout, PDA seeds, the approval message and the error codes are those of SPEC v1. The only on-chain difference is one extra account, the pinned `falcon-verify` program ([SPEC Appendix A](SPEC.md#appendix-a-lean-bunker)).
 
-Status: built and tested in LiteSVM, and deployed on devnet next to the Rust v1 program: lean-bunker `DpYnhiu1auwMJtEYmefkSKDVw82aFmGSMArnG7XzEp55` (the `--certify` build) and `falcon-verify` `7kU2N9ZLbjvFLBUnMD3PLQqsD65TAH8JUyzkz7utDymX`, both **upgradeable** with upgrade authority `3gC3o8VGdeD7c6esCbWV6vVurgZBbKCZ4fx9A56gwDxJ`. The deployed bytes match the shas in [§6](#6-build-and-reproduce); check with `solana program dump <id> out.so -u devnet` and `sha256sum out.so` (lean-bunker `669093d6…`, `falcon-verify` `a3df6208…`). A full devnet demo run against this deployment, attacker attempts included, is [demo-log-lean.txt](demo-log-lean.txt) (run it with `VARIANT=lean LEAN_PROGRAM_ID=DpYnhiu1auwMJtEYmefkSKDVw82aFmGSMArnG7XzEp55 scripts/devnet-demo.sh`).
+Status: built and tested in LiteSVM, and deployed on devnet next to the Rust v1 program: lean-bunker `DpYnhiu1auwMJtEYmefkSKDVw82aFmGSMArnG7XzEp55` (the `--certify` build) and `falcon-verify` `7kU2N9ZLbjvFLBUnMD3PLQqsD65TAH8JUyzkz7utDymX`, both **upgradeable** with upgrade authority `3gC3o8VGdeD7c6esCbWV6vVurgZBbKCZ4fx9A56gwDxJ`. **Devnet still runs the previous lean-bunker build**, sha `669093d6…` (the `--certify` build at lean-svm `2cf9ab1`, 21,824 B), until it is upgraded; the lean-bunker shas in [§6](#6-build-and-reproduce) are for the current source at lean-svm `d27a8bf`. `falcon-verify` on devnet matches §6 (`a3df6208…`). Check with `solana program dump <id> out.so -u devnet` and `sha256sum out.so`. A full devnet demo run against this deployment, attacker attempts included, is [demo-log-lean.txt](demo-log-lean.txt) (run it with `VARIANT=lean LEAN_PROGRAM_ID=DpYnhiu1auwMJtEYmefkSKDVw82aFmGSMArnG7XzEp55 scripts/devnet-demo.sh`).
 
 Contents: [what runs where](#1-what-runs-where), [what is proved](#2-what-is-proved), [what is not proved](#3-what-is-not-proved), [assumptions](#4-assumptions), [trust base](#5-trust-base), [build and reproduce](#6-build-and-reproduce), [measurements](#7-measurements), [lean-svm limits we met](#8-lean-svm-limits-we-met).
 
@@ -21,7 +21,7 @@ Contents: [what runs where](#1-what-runs-where), [what is proved](#2-what-is-pro
 
 ## 2. What is proved
 
-Two layers. Every theorem is checked by the Lean kernel with no `sorry`, no `native_decide` and no `bv_decide`. It depends only on the axioms `propext`, `Classical.choice` and `Quot.sound`. `scripts/check-axioms.sh` checks this for every declaration of the library, and checks that the headline theorems are exactly the 35 below.
+Two layers. Every theorem is checked by the Lean kernel with no `sorry`, no `native_decide` and no `bv_decide`. It depends only on the axioms `propext`, `Classical.choice` and `Quot.sound`. `scripts/check-axioms.sh` checks this for every declaration of the library, and checks that the headline theorems are exactly the 45 below.
 
 ### Layer ①: the model (`LeanBunker.Model`)
 
@@ -62,7 +62,7 @@ Non-vacuity: `Model/Witness.lean` runs the model with a concrete oracle in the k
 
 ### Layer ②: the handler code (`LeanBunker.Proofs`)
 
-These theorems are about the `SolanaM` handler functions that lean-svm compiles, in lean-svm's model of memory, syscalls and CPI. lean-svm models the callee of every CPI as an arbitrary function of the memory and the invocation (the state's `cpiHandler`). A "reaches no CPI" theorem says the outcome is the same under every such handler. The list below has four items: 1 is proved, 2 is partly proved, 3 is proved under an assumption, and 4 was not attempted.
+These theorems are about the `SolanaM` handler functions that lean-svm compiles, in lean-svm's model of memory, syscalls and CPI. lean-svm models the callee of every CPI as arbitrary functions of the memory and the invocation: the state's `cpiHandler` gives the return code and memory writes, and, since lean-svm `d27a8bf`, the state's `cpiReturnDataHandler` gives the return data the CPI leaves. A "reaches no CPI" theorem says the outcome is the same under every such handler. The list below has four items: 1 is proved, 2 is partly proved, 3 is proved under an assumption, and 4 was not attempted.
 
 **Item 1: the verifier CPIs are pinned. Proved, at function level.**
 
@@ -71,8 +71,12 @@ These theorems are about the `SolanaM` handler functions that lean-svm compiles,
 | `checkVerifier_ok` | `checkVerifier` (run by every handler that takes the verifier account, before any CPI; by inspection, not proved) passes only if the account's key is `VERIFIER_ID`, and changes nothing. |
 | `cpiVerify_pinned`, `cpiPrepare_pinned` | If the verifier account's key is `VERIFIER_ID` when `cpiVerify` / `cpiPrepare` is called, every CPI that can affect the outcome is an invocation of `VERIFIER_ID` with no account metas, no account infos and no signer seeds. Hypotheses: the key lies at or above the stack pointer, without wrapping, and there are 1896 / 976 bytes of stack. |
 | `verify_cpi_targets_pinned_verifier` | The two together. **Function-level only:** `checkVerifier_ok` gives the key at the point where `checkVerifier` runs, but the frame from there to the call sites is not proved. That frame is the claim that the key bytes are still `VERIFIER_ID` when `approve`, `propose`, `addKey` and `executeWithSigs` reach `cpiVerify` / `cpiPrepare`. |
-| `cpiVerify_true_only_after_checks` | If `cpiVerify` returns `true`, the return data it read had length 1 (compared as a u64), its byte was 1, and its program id was `VERIFIER_ID`. lean-svm's CPI cannot leave return data, so this is stated about the return data present on entry. It is a property of the bunker's checks, not a proof that the verdict came from `falcon-verify`. |
+| `cpiVerify_true_only_after_checks` | If `cpiVerify` returns `true`, the return data it read had length 1 (compared as a u64), its byte was 1, and its program id was `VERIFIER_ID`. Stated about the final state, whose return data is the data the CPI left (no later step touches it). It is a property of the bunker's checks; the next rows say where that data came from. |
 | `cpiVerify_reaches_verifier_cpi`, `cpiPrepare_reaches_verifier_cpi` | Non-vacuity: a concrete state where two handlers that differ only on invocations of `VERIFIER_ID` give different outcomes. So the CPI is really reached and really targets `VERIFIER_ID`. |
+| `cpiVerify_factors_at_cpi`, `cpiPrepare_factors_at_cpi` | `cpiVerify` (`cpiPrepare`) is a prefix up to its CPI followed by a suffix that starts with that CPI (by the monad laws). The rows below use this to name "the invocation it makes": the one decoded from the state the prefix leaves. |
+| `cpiVerify_true_only_if_verifier_answered_one`, `cpiVerify_true_verifier_answer` | On the real `cpiVerify`: factored at its CPI, the invocation it makes targets VERIFIER_ID. It returns true only if the runtime's return-data answer for that invocation is `[1]` from a program id padding to VERIFIER_ID. The exact `[1]` needs `callee_return_data_within_max`; without it, the first byte is 1 and the length is 1 as a u64. Under the inputs-above premise, which is not proved at the call sites, the request bytes are exactly tag 1 ‖ prepared key ‖ signature ‖ message. The request's data length, `1691 + msgLen`, is proved without that premise. Same hypotheses as `cpiVerify_pinned`. "The answer" is the state's `cpiReturnDataHandler`, an arbitrary function: this says which answer the bunker accepts and to which request, not what code runs at `VERIFIER_ID`. |
+| `cpiPrepare_true_verifier_answer` | Same for cpiPrepare: tag 0 ‖ raw key, answer 1024 bytes. (The theorem proves the answer's length is 1024 as a u64, with no new assumption; it is exactly 1024 bytes under `callee_return_data_within_max`. The request's data length, 898, needs no premise. The bytes `cpiPrepare` then copies out are not stated.) |
+| `cpiVerify_verdict_follows_verifier_answer`, `cpiPrepare_result_follows_verifier_answer`, `cpiVerify_rejects_wrong_return_program_id`, `cpiVerify_verdict_follows_request_bytes`, `cpiVerify_inputs_above_witness` | Non-vacuity, evaluated by the kernel: a state meeting every hypothesis above where `cpiVerify` returns `true` for the answer `[1]` and `false` for `[0]` (and `cpiPrepare` `true` for 1024 bytes, `false` for none); `[1]` from the wrong program id is an `InvalidAccountData` error; a handler that answers by the request's first key byte makes the verdict follow the key input, also from a state that meets the inputs-above premise. |
 
 **Item 2: the custodian signature (SPEC I10). Partly proved.**
 
@@ -105,8 +109,11 @@ In one list:
 
 - That the handlers implement the model (item 4). The layer ① theorems are about the model only.
 - Signature validity on the ExecuteWithSigs path of the real code (item 2 is entry count only), and the stake CPI's target and seeds.
-- The frame from `checkVerifier` to the verifier call sites (item 1 is function-level).
-- That the verdict comes from `falcon-verify`. lean-svm's CPI model has no callee return data.
+- About the verifier CPIs (item 1), still not proved:
+  - what code runs at VERIFIER_ID (`verifier_program_is_falcon_verify`);
+  - the inputs-above premise at the call sites;
+  - the bytes cpiPrepare copies out;
+  - the frame from checkVerifier to the call sites.
 - That `falcon-verify` verifies Falcon-512 correctly, and that the code at `VERIFIER_ID` is `falcon-verify` (assumptions, §4).
 - Anything about the compiled `.so` beyond what lean-svm's `--certify` checks (§5).
 - That Falcon-512 is secure. Against a quantum attacker the Lean build keeps v1's two factors and limits, and adds one more Ed25519 key to trust: the upgrade key of `falcon-verify`, while it is upgradeable ([THREAT_MODEL.md](THREAT_MODEL.md)).
@@ -120,9 +127,10 @@ In one list:
 |---|---|---|
 | `verifier_program_is_falcon_verify` | deployment | The code at `VERIFIER_ID` is `falcon-verify` at the recorded sha256 and is not upgraded. Nothing on chain enforces this while the verifier is upgradeable. |
 | `falcon_signature_bound_to_nonce` | cryptographic (I6's `honly`, as `SigOnlyAt`) | A Falcon signature accepted for (key, nonce, hash) is accepted at no other nonce. The signed message contains the nonce, so anything else would be a forgery. |
-| `accounts_above_stack` | runtime layout | Account data (from `0x400000000`) lies above every stack address, and no region the proofs read wraps past 2^64. lean-svm's flat memory has no regions. |
+| `accounts_above_stack` | runtime layout | Account data (from `0x400000000`) lies above every stack address, and no region the proofs read wraps past 2^64. lean-svm's flat memory has no regions. The inputs-above premise of the request-bytes conjuncts (`VerifyInputsAbove`, `PrepareInputAbove`: the key, signature and message lie at or above the stack pointer) is of this kind and is not proved at the call sites. |
 | `stack_has_room` | runtime | The stack pointer is at least the bytes a function allocates (1896 for `cpiVerify`, 976 for `cpiPrepare`, 168 for the Custody theorems, 776 for `execute_success_bumps_nonce`). On Agave a stack overflow aborts the transaction. |
 | `callee_proposes_no_nonce_change` | callee behaviour, **not enforced** | The CPI callee proposes no change to the bunker's nonce bytes (`hcallee` of `execute_success_bumps_nonce`). |
+| `callee_return_data_within_max` | runtime rule | Every return-data answer of the CPI callee model (the state's `cpiReturnDataHandler`) is at most 1024 bytes (`hmax` of `cpiVerify_true_only_if_verifier_answered_one`, as `ReturnDataWithinMax`). Agave's `sol_set_return_data` rejects more than `MAX_RETURN_DATA` = 1024 bytes, and so does lean-svm's `sysSetReturnData`, but lean-svm's `cpiReturnDataHandler` is not capped (§8). The proof uses only that the data is shorter than 2^64 bytes. |
 
 ## 5. Trust base
 
@@ -131,7 +139,7 @@ What has to be right for the proofs and tests above to mean anything about the d
 | component | role | status here |
 |---|---|---|
 | Lean 4 (v4.36.0) | its kernel checks every proof; its compiler runs lean-svm and the `--certify` validators | trusted |
-| lean-svm's `SolanaM` semantics (memory, syscalls, CPI) | the proofs of layer ② are stated in it | trusted to match Agave. Known gaps: no callee return data, flat memory, wrapping stack (covered by the assumptions in §4). |
+| lean-svm's `SolanaM` semantics (memory, syscalls, CPI) | the proofs of layer ② are stated in it | trusted to match Agave. Known gaps: the callee's return data is not capped at 1024 bytes, flat memory, wrapping stack (covered by the assumptions in §4). |
 | lean-svm `Lower.lean` (Lean → IR extraction) | turns the handler code into the compiler's IR | **trusted in both builds**. lean-svm's README lists it as remaining trusted code. `--certify` checks the IR's structure after lowering (`lower cert`), not the lowering itself. |
 | lean-svm optimizer, register allocation, code generation | IR → sBPF | default build: trusted. `--certify` build: checked on this build by validators that lean-svm proves sound (`lower cert`, `opt cert`, `refinement`: all CERTIFIED, §6). |
 | lean-svm peephole optimizer | shrinks the default build | **default build only**. `--certify` skips it, so the shipped `.so` is the certified pre-peephole ELF. |
@@ -141,11 +149,11 @@ What has to be right for the proofs and tests above to mean anything about the d
 | Agave runtime | CPI, return data, account ownership and writability, `sol_sha256`, PDA derivation, atomicity | trusted, as in v1 |
 | upgrade keys | whoever holds the upgrade key of lean-bunker **or** of `falcon-verify` can replace its code | trusted while either is upgradeable ([THREAT_MODEL.md](THREAT_MODEL.md)) |
 
-**Recommended build: `--certify`.** It takes the peephole optimizer out of the trust base and has lean-svm check its own optimizer and code generator on this program. The cost is 696 bytes and 9 to 28 CU per instruction on the paths that do not depend on the signature (§7). The test suite passes on both builds.
+**Recommended build: `--certify`.** It takes the peephole optimizer out of the trust base and has lean-svm check its own optimizer and code generator on this program. The cost is 680 bytes and 9 to 28 CU per instruction on the paths that do not depend on the signature (§7). The test suite passes on both builds.
 
 ## 6. Build and reproduce
 
-Toolchain: Lean `v4.36.0` (`lean/lean-toolchain`, installed by elan), lean-svm rev `2cf9ab1ce3e8d8af664d78259e9ca67a82a0346b` (`lean/lakefile.toml`), plus the Rust and Agave toolchain of the [README](../README.md) Quickstart. Tested on Ubuntu 26.04 under WSL2, x86_64. From the repository root, on Linux:
+Toolchain: Lean `v4.36.0` (`lean/lean-toolchain`, installed by elan), lean-svm rev `d27a8bfacfc44fbea9cdfab2d3d5dbf17523763a` (`lean/lakefile.toml`), plus the Rust and Agave toolchain of the [README](../README.md) Quickstart. Tested on Ubuntu 26.04 under WSL2, x86_64. From the repository root, on Linux:
 
 ```
 bash scripts/setup-lean.sh                         # once: elan, lean-svm (long first build)
@@ -166,33 +174,35 @@ Each Lean build was run twice from a clean `lean/.lake/build`, and `falcon_verif
 
 | build | size | sha256 |
 |---|---|---|
-| `lean_bunker.so`, `--certify` (recommended) | 21,824 B | `669093d690f7b1d6cf746e211b3f72df6d08977b2ce68a33f86c2f7d870ab8a3` |
-| `lean_bunker.so`, default | 21,128 B | `3171c25ee86ac6d6a979970ca6d6e91202467e5e5d649e503fac5b72b10ef7ca` |
+| `lean_bunker.so`, `--certify` (recommended) | 21,976 B | `a80ccdca724f1db54d8339a6fb2410ef4dd67088ae52b795bd1c3f7186080b17` |
+| `lean_bunker.so`, default | 21,296 B | `0a1214ade16a74620c48e36216d4a8ce4c60a9df756f9c7dc5213f450f025766` |
 | `falcon_verify.so` (`cargo build-sbf --manifest-path verifier/Cargo.toml`, platform-tools v1.57) | 110,704 B | `a3df62083f7160e776eaba1e336e4d40394c679c813c21dde80af4a47af48e42` |
 
-lean-svm's report for the certified build: 2,686 sBPF instructions, max stack frame 1,920 B, no heap, `lower cert`, `opt cert` and `refinement` CERTIFIED (384 verified pass steps, 0 unverified peephole rewrites). The default build has 2,599 instructions and the same frame.
+lean-svm's report for the certified build: 2,705 sBPF instructions, max stack frame 1,920 B, no heap, `lower cert`, `opt cert` and `refinement` CERTIFIED (351 verified pass steps, 0 unverified peephole rewrites). The default build has 2,620 instructions and the same frame.
+
+The lean-bunker on devnet is still the previous `--certify` build, from lean-svm `2cf9ab1`: 21,824 B, sha256 `669093d690f7b1d6cf746e211b3f72df6d08977b2ce68a33f86c2f7d870ab8a3`. [demo-log-lean.txt](demo-log-lean.txt) records a run against that build.
 
 ## 7. Measurements
 
-From the LiteSVM tests (`--nocapture` prints of `setup`, `vote`, `execute_keys`, `execute_stake`, `execute_oneshot`), 2026-12-07. CU is the transaction total, including a ComputeBudget instruction where the test sends one. Falcon verification costs vary with the signature, in steps of about 10k CU, so the rows that verify signatures give the range over several runs. Each run uses fresh random keys. InitBunker varies with the PDA bump search for the random initializer.
+From the LiteSVM tests (`--nocapture` prints of `setup`, `vote`, `execute_keys`, `execute_stake`, `execute_oneshot`), 2026-12-07, with the Lean rows updated on 2026-12-08 for the current source at lean-svm `d27a8bf`. CU is the transaction total, including a ComputeBudget instruction where the test sends one. Falcon verification costs vary with the signature, in steps of about 10k CU, so the rows that verify signatures give the range over several runs. Each run uses fresh random keys. InitBunker varies with the PDA bump search for the random initializer.
 
 | | Rust v1 | Lean, default | Lean, `--certify` |
 |---|---|---|---|
-| `.so` size | 135,752 B | 21,128 B | 21,824 B |
-| InitBunker | 22,498 to 23,998 | 3,166 to 6,166 | 3,175 to 7,675 |
-| AddKey (each of 3) | 46,065 to 46,117 | 48,693 to 48,739 | 48,706 to 48,756 |
+| `.so` size | 135,752 B | 21,296 B | 21,976 B |
+| InitBunker | 22,498 to 23,998 | 3,166 to 10,666 | 3,175 to 7,675 |
+| AddKey (each of 3) | 46,065 to 46,117 | 48,714 to 48,764 | 48,728 to 48,778 |
 | Finalize | 359 | 1,726 | 1,740 |
-| Propose (1 verify) | 173,847 to 183,958 | 176,827 to 187,125 | 176,974 to 187,053 |
-| Approve (1 verify) | 173,299 to 183,635 | 176,749 to 186,890 | 176,808 to 186,984 |
+| Propose (1 verify) | 173,847 to 183,958 | 176,827 to 187,125 | 176,757 to 187,262 |
+| Approve (1 verify) | 173,299 to 183,635 | 176,749 to 186,912 | 176,748 to 186,984 |
 | Execute Withdraw | 9,010 | 10,458 | 10,486 |
 | Execute AuthorizeWithdrawer | 12,606 | 14,079 | 14,102 |
 | Execute SetLockup (all three fields) | 11,274 | 12,789 | 12,815 |
-| Execute ReplaceKey | 46,896 | 49,532 | 49,556 |
+| Execute ReplaceKey | 46,896 | 49,557 | 49,578 |
 | Execute SetThreshold | 700 | 2,127 | 2,143 |
-| ExecuteWithSigs Withdraw, 2 signatures | 355,298 to 374,938 | 360,184 to 380,626 | 360,296 to 380,332 |
+| ExecuteWithSigs Withdraw, 2 signatures | 355,298 to 374,938 | 360,044 to 380,626 | 360,296 to 380,332 |
 | ExecuteWithSigs ReplaceKey, 3 signatures | 566,150 to 596,318 | 574,400 to 594,638 | 574,072 to 604,184 |
 
-Runs: 6 (Rust), 7 (each Lean build) for the verify rows; 11 (Rust) and 12 (each Lean build) for the 3-signature row. An earlier series of 20 runs on the default build reached 604,163.
+Runs: 6 (Rust), 7 (each Lean build) for the verify rows; 11 (Rust) and 12 (each Lean build) for the 3-signature row. An earlier series of 20 runs on the default build reached 604,163. The Lean ranges also include 2 runs of each Lean build on 2026-12-08 at lean-svm `d27a8bf`. That bump changed only AddKey and ReplaceKey (+21 to +25 CU: lean-svm's `sol_memcmp` is now fallible, so the duplicate-key check gained an error check that cannot be taken); every other row that does not verify a signature is unchanged.
 
 Transaction sizes (bytes). Every Lean transaction is 33 bytes larger, for the verifier account:
 
@@ -218,9 +228,15 @@ Notes:
 
 ## 8. lean-svm limits we met
 
-- **No callee return data in the CPI model.** `sysInvokeSignedC` changes only memory, so a proof cannot connect the verdict bytes to what `falcon-verify` ran. `cpiVerify_true_only_after_checks` is stated about the return data on entry for this reason.
-- **`UInt8.shiftLeft` is not supported by lowering.** Bit masks are computed in `UInt64`.
-- **`writePdaSigner3` is private and handles 3 seeds only.** The bunker's 4-seed signer (`[b"bunker", initializer, bunker_id, [bump]]`) is written in `Signer.lean`.
-- **`Err.custom 0` is success.** lean-svm returns the error value as the program's exit code, and 0 means success, so the SPEC's `Custom(0)` (`AlreadyFinalized`) cannot be returned as `Err.custom 0`. The entrypoint uses Rust's `ProgramError` encoding instead (Appendix A).
+Each limit below was fixed upstream in lean-svm `48a594d`, after [lean-svm#30](https://github.com/aeyakovenko/lean-svm/issues/30). This build is at `d27a8bf`, which contains it.
+
+- **No callee return data in the CPI model.** Fixed: a successful CPI now leaves the return data given by the state's `cpiReturnDataHandler`. **We use it:** the proofs use this return-data model (`cpiVerify_true_only_if_verifier_answered_one` and the other verdict-origin theorems, §2 item 1).
+- **`UInt8.shiftLeft` is not supported by lowering.** Fixed (UInt8/UInt16 shifts lower). Not used: the bit masks are still computed in `UInt64`.
+- **`writePdaSigner3` is private and handles 3 seeds only.** Fixed: lean-svm now has public 1- to 4-seed PDA signer helpers. **We use** `writePdaSignerSeeds4`: `Signer.lean` writes the 6-byte `b"bunker"` seed and passes the four `(pointer, length)` seeds `[b"bunker", initializer, bunker_id, [bump]]` to it. The 4-seed `writePdaSigner4` takes a 4-byte tag, which does not fit `b"bunker"`.
+- **`Err.custom 0` is success.** Fixed: `Err.custom 0` now encodes a non-zero error. Not used: the entrypoint keeps Rust's `ProgramError` encoding (Appendix A), so the on-chain errors are unchanged.
+
+Remaining limit:
+
+- **The callee's return data is not capped.** lean-svm's `cpiReturnDataHandler` has no 1024-byte cap, while its `sysSetReturnData` has one (Agave's `MAX_RETURN_DATA`). So a modelled callee can answer more than 1024 bytes, which no Agave program can. The exact `[1]` of `cpiVerify_true_only_if_verifier_answered_one` takes the cap as the assumption `callee_return_data_within_max` (§4). Candidate note for upstream: cap the handler's answer as `sysSetReturnData` does, or state the cap as a policy predicate like `CpiReturnDataFromCallee`.
 
 > **Unaudited. Devnet demo only. Do not use with real funds.**
