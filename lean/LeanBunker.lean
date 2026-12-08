@@ -27,3 +27,4 @@ import LeanBunker.Proofs.Frames
 import LeanBunker.Proofs.Custody
 import LeanBunker.Proofs.Nonce
 import LeanBunker.Proofs.VerifySlot
+import LeanBunker.Proofs.VerifySlotWitness

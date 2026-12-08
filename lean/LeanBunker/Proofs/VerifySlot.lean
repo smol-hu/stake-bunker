@@ -8,9 +8,10 @@
     (`approvalMessageBytes_witness`).
   * `writeApprovalMessage_ok`: `Message.writeApprovalMessage` writes exactly those bytes, of the
     32-byte inputs it reads, and changes nothing else.
-  * `verifySlot_ok_only_if_verifier_answered_one`: under layout hypotheses only (accounts,
-    instruction data above the stack pointer, no wrap, stack room, Agave's return-data cap), if
-    `verifySlot` succeeds then its CPI went to `VERIFIER_ID` with data exactly
+  * `verifySlot_ok_only_if_verifier_answered_one`: under layout hypotheses (accounts and
+    instruction data above the stack pointer, no wrap, stack room), Agave's return-data cap
+    (`hmax`) and `hkey` (the `verifier` account's key is `VERIFIER_ID`, what `checkVerifier_ok`
+    gives where the handlers run `checkVerifier`), if `verifySlot` succeeds then its CPI went to `VERIFIER_ID` with data exactly
     `1 ‖ key slot ‖ sig ‖ approval message`, and the return-data handler answered it with `[1]`.
     It composes `writeApprovalMessage_ok` with `cpiVerify_true_only_if_verifier_answered_one`,
     discharging that theorem's `VerifyInputsAbove` premise.
@@ -46,8 +47,8 @@ theorem approvalDomain_ascii : approvalDomain = "stake-bunker v1".toUTF8.toList 
 
 /-- Witness against the Rust spec: the vector is what `stake_bunker_core::approval_message`
     returns for program id `[0, 1, …, 31]`, bunker `[0x40, …, 0x5f]`, nonce
-    `0x1122_3344_5566_7788` and action hash `[0xa0, …, 0xbf]` (printed by a throwaway
-    `cargo test -- --nocapture` in `core/tests/`, not committed). -/
+    `0x1122_3344_5566_7788` and action hash `[0xa0, …, 0xbf]`; the Rust test
+    `message_witness_vector` (`core/tests/core.rs`) asserts the same 119 bytes. -/
 theorem approvalMessageBytes_witness :
     approvalMessageBytes ((List.range 32).map Nat.toUInt8)
         ((List.range 32).map fun i => (0x40 + i).toUInt8) 0x1122334455667788
@@ -158,15 +159,9 @@ theorem Wrote.pubkeyCopy {dst src : UInt64} {s s' : SvmState} (hd : dst.toNat + 
   rw [memReadBytes_32_eq_pubkeyToBytes]
   exact Wrote.writePubkey _ _ _ hd
 
-end VerifySlot
-
 /-- The 32 bytes at `p` do not wrap and lie outside the message `[out, out + 119)`. -/
 def ClearOfMsg (out p : UInt64) : Prop :=
   p.toNat + 32 ≤ 2 ^ 64 ∧ (p.toNat + 32 ≤ out.toNat ∨ out.toNat + 119 ≤ p.toNat)
-
-namespace VerifySlot
-
-open VerifierPin VerdictOrigin
 
 /-- Lengths of the byte lists `writeApprovalMessage_ok` builds. -/
 local macro "msg_lens" : tactic =>
@@ -274,7 +269,9 @@ open VerifierPin VerdictOrigin VerifySlot in
     In lean-svm the callee's answer is an arbitrary function of (memory, invocation); this says
     which answer `verifySlot` accepts and to which request, not what code runs at
     `VERIFIER_ID` (`Assumptions.verifier_program_is_falcon_verify`) nor that a `[1]` answer means
-    a valid Falcon signature. -/
+    a valid Falcon signature.
+    Non-vacuity: `verifySlot_ok_witness` (a concrete state meeting every hypothesis, from which
+    `verifySlot` succeeds). -/
 theorem verifySlot_ok_only_if_verifier_answered_one (bunker verifier : AccountView) (progId : Ptr)
     (index : UInt8) (hash sig : Ptr) (s s' : SvmState)
     (hsp : 2016 ≤ s.stackSp.toNat)
