@@ -76,6 +76,7 @@ def expectedHeadline : List Name := [
   `LeanBunker.Proofs.cpiPrepare_result_follows_verifier_answer,
   `LeanBunker.Proofs.cpiVerify_rejects_wrong_return_program_id,
   `LeanBunker.Proofs.cpiVerify_verdict_follows_request_bytes,
+  `LeanBunker.Proofs.cpiVerify_inputs_above_witness,
   -- Proofs/Custody.lean
   `LeanBunker.Proofs.execute_no_cpi_unless_authorized,
   `LeanBunker.Proofs.executeWithSigs_no_cpi_below_threshold,

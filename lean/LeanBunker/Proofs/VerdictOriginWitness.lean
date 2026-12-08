@@ -1,9 +1,18 @@
 /-
-  LeanBunker.Proofs.VerdictOriginWitness — non-vacuity of `cpiVerify_true_verifier_answer` /
-  `cpiVerify_true_only_if_verifier_answered_one`: a concrete state meeting their hypotheses whose
-  return-data handler answers `[1]` for `VERIFIER_ID` makes `cpiVerify` return `true`, and one
-  answering `[0]` makes it return `false`; likewise for `cpiPrepare_true_verifier_answer`
-  (kernel-evaluated; kept apart for build time).
+  LeanBunker.Proofs.VerdictOriginWitness — non-vacuity of the verdict-origin theorems
+  (`cpiVerify_true_verifier_answer`, `cpiVerify_true_only_if_verifier_answered_one`,
+  `cpiPrepare_true_verifier_answer`), all kernel-evaluated (`decide +kernel`; kept apart for
+  build time):
+  * `cpiVerify_verdict_follows_verifier_answer`: a state meeting their hypotheses whose
+    return-data handler answers `[1]` for `VERIFIER_ID` makes `cpiVerify` return `true`; one
+    answering `[0]` makes it return `false`;
+  * `cpiPrepare_result_follows_verifier_answer`: likewise for `cpiPrepare` (1024 bytes / none);
+  * `cpiVerify_rejects_wrong_return_program_id`: `[1]` from the wrong program id is an error;
+  * `cpiVerify_verdict_follows_request_bytes`: a handler that answers by the request's first key
+    byte makes the verdict follow the key input;
+  * `cpiVerify_inputs_above_witness`: the same, from a state that also meets
+    `VerifyInputsAbove` (key, signature and a 4-byte message all above the stack pointer), so
+    the request-bytes conjunct's premise holds and its conclusion is what drives the verdict.
 -/
 import LeanBunker.Proofs.VerdictOrigin
 import LeanBunker.Proofs.VerifierPinWitness
@@ -68,6 +77,15 @@ def pidState (pid : List UInt8) : SvmState :=
 def keyState (b : UInt8) : SvmState :=
   { withH (wState.writeU8 0x300000000 b) (pinH 0 1) with cpiReturnDataHandler := keyByteRD }
 
+theorem keyByteRD_within : Assumptions.ReturnDataWithinMax keyByteRD := by
+  intro mem inv pid rdata h
+  unfold keyByteRD at h
+  split at h
+  · simp only [Option.some.injEq, Prod.mk.injEq] at h
+    obtain ⟨-, rfl⟩ := h
+    split <;> decide
+  · cases h
+
 end VerdictOrigin
 
 open VerifierPin VerdictOrigin in
@@ -122,6 +140,28 @@ theorem cpiPrepare_result_follows_verifier_answer :
       some true ∧
     okVal (cpiPrepare wAcc 0x300000000 0x300001000 (vState [])) = some false := by
   refine ⟨by decide, by decide, by decide, ?_, ?_⟩
+  · decide +kernel
+  · decide +kernel
+
+open VerifierPin VerdictOrigin in
+/-- Non-vacuity of the request-bytes conjunct of `cpiVerify_true_verifier_answer` /
+    `cpiVerify_true_only_if_verifier_answered_one`: `keyState 0x2a` meets all their hypotheses
+    (`hkey`, `hlo`, `hnw`, `hsp`, `hmax`) and also `VerifyInputsAbove` for key `0x300000000`,
+    signature `0x300001000` and a 4-byte message at `0x300002000` (all above the stack pointer
+    `0x200001000`). So those theorems state that the request's data byte 1 is the key input's
+    first byte. With `keyByteRD`, which answers `[1]` only when that byte is `0x2a`, `cpiVerify`
+    returns `true` from `keyState 0x2a` and `false` from `keyState 0`. Evaluated by the
+    kernel. -/
+theorem cpiVerify_inputs_above_witness :
+    readPubkey (keyState 0x2a) (AccountView.keyPtr wAcc) = verifierKey ∧
+    (keyState 0x2a).stackSp.toNat ≤ (AccountView.keyPtr wAcc).toNat ∧
+    (AccountView.keyPtr wAcc).toNat + 32 ≤ 2 ^ 64 ∧ 1896 ≤ (keyState 0x2a).stackSp.toNat ∧
+    Assumptions.ReturnDataWithinMax (keyState 0x2a).cpiReturnDataHandler ∧
+    VerifyInputsAbove (keyState 0x2a) 0x300000000 0x300001000 0x300002000 4 ∧
+    okVal (cpiVerify wAcc 0x300000000 0x300001000 0x300002000 4 (keyState 0x2a)) = some true ∧
+    okVal (cpiVerify wAcc 0x300000000 0x300001000 0x300002000 4 (keyState 0)) = some false := by
+  refine ⟨by decide +kernel, by decide, by decide, by decide, keyByteRD_within, ?_, ?_, ?_⟩
+  · unfold VerifyInputsAbove; decide
   · decide +kernel
   · decide +kernel
 

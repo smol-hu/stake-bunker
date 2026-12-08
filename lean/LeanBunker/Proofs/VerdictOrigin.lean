@@ -8,8 +8,10 @@
   `cpiVerifyPre … s = .ok (s.stackSp - 1896) t` is the state `cpiVerify`'s CPI is made from, and
   `inv` (decoded from `t` exactly as `sysInvokeSignedC` decodes it) is that CPI's invocation.
   This module proves, under `cpiVerify_pinned`'s hypotheses: if `cpiVerify` returns `true`, then
-  `inv` is `ToVerifier`, its data bytes are the Verify tag 1 and the key, signature and message
-  `cpiVerify` was given (when those lie at or above the stack pointer), and the return-data
+  `inv` is `ToVerifier` with data length `1691 + msgLen`, its data bytes are the Verify tag 1
+  and the key, signature and message `cpiVerify` was given (under the premise that those lie at
+  or above the stack pointer, `VerifyInputsAbove`, which is not proved at the call sites), and
+  the return-data
   handler answered `inv` with a program id whose 32 reported bytes (`pad32`) are `VERIFIER_ID`'s
   and data starting with byte 1 whose length is 1 as a u64; with Agave's 1024-byte return-data
   cap (`Assumptions.ReturnDataWithinMax`) the data is exactly `[1]`. Likewise for `cpiPrepare`
@@ -152,10 +154,12 @@ open VerifierPin VerdictOrigin in
     `cpiVerify_factors_at_cpi`; the prefix is deterministic, so `t` is unique) and `inv` the
     invocation that CPI decodes from `t`:
     * `inv` is `ToVerifier` (program id `VERIFIER_ID`, no account metas, no account infos, no
-      signer seeds);
+      signer seeds), and its data length is `1691 + msgLen`;
     * when `pk`, `sig` and `msg` lie at or above `s`'s stack pointer (`VerifyInputsAbove`), the
       data bytes of `inv` are exactly the Verify tag 1, the 1024 bytes at `pk`, the 666 bytes at
-      `sig` and the `msgLen` bytes at `msg` in `s`;
+      `sig` and the `msgLen` bytes at `msg` in `s`. `VerifyInputsAbove` is a premise of this
+      conjunct only; it is NOT proved at the call sites (`Vote.verifySlot`, used by
+      `propose`, `approve` and `executeWithSigs`);
     * the return-data handler (`t`'s, which is `s`'s) answered `inv` with `some (pid, rdata)`,
       `rdata`'s first byte 1 and its length 1 as a u64, and `pad32 pid` (the 32 program-id bytes
       the runtime reports back) `VERIFIER_ID`'s 32 bytes. In the model that makes `pid` a list of
@@ -180,7 +184,7 @@ theorem cpiVerify_true_verifier_answer (verifier pk sig msg msgLen : UInt64) (s 
       cpiVerifyPre verifier pk sig msg msgLen s = .ok (s.stackSp - 1896) t ∧
       let inv := decodeCpiInvocation t.mem (s.stackSp - 1896) 0 0 0 0 t.callerProgramId
         t.txDataAllocated
-      ToVerifier t.mem inv ∧
+      ToVerifier t.mem inv ∧ inv.dataLen = 1691 + msgLen ∧
       (VerifyInputsAbove s pk sig msg msgLen →
         memReadBytes t.mem inv.dataPtr inv.dataLen.toNat =
           1 :: (memReadBytes s.mem pk 1024 ++ memReadBytes s.mem sig 666 ++
@@ -200,11 +204,13 @@ theorem cpiVerify_true_verifier_answer (verifier pk sig msg msgLen : UInt64) (s 
   have hne : t'.returnData ≠ [] := fun e => by rw [e] at hl; simp at hl
   obtain ⟨pid, hans, hpid'⟩ := invoke_answer hinv hne
   rw [hpid'] at hw
-  refine ⟨t, pid, t'.returnData, hpre, ⟨?_, ?_, rfl, rfl⟩, ?_, hk.1, hans, hh, hl, ?_⟩
+  refine ⟨t, pid, t'.returnData, hpre, ⟨?_, ?_, rfl, rfl⟩, ?_, ?_, hk.1, hans, hh, hl, ?_⟩
   · show memReadPubkey t.mem (memReadU64 t.mem (s.stackSp - 1896)) = verifierKey
     rw [memReadU64_eq_readU64, hpk, memReadPubkey_eq_readPubkey, hm.readPubkey hlo hnw, hkey]
   · show memReadU64 t.mem (s.stackSp - 1896 + 16) = 0
     rw [memReadU64_eq_readU64, hml]
+  · show memReadU64 t.mem (s.stackSp - 1896 + 32) = 1691 + msgLen
+    rw [memReadU64_eq_readU64, hdl]
   · intro hin
     show memReadBytes t.mem (memReadU64 t.mem (s.stackSp - 1896 + 24))
       (memReadU64 t.mem (s.stackSp - 1896 + 32)).toNat = _
@@ -219,9 +225,11 @@ open VerifierPin in
     (`hmax : Assumptions.ReturnDataWithinMax s.cpiReturnDataHandler`, a runtime rule:
     `sol_set_return_data` rejects more than 1024 bytes): if `cpiVerify` returns `true`, then for
     the state `t` its CPI is made from (`cpiVerifyPre`'s, `cpiVerify_factors_at_cpi`) and that
-    CPI's invocation `inv`: `inv` is `ToVerifier`; its data bytes are the Verify tag 1 and the
-    key, signature and message `cpiVerify` was given (when those lie at or above the stack
-    pointer); and the return-data handler answered `inv` with exactly `some (pid, [1])`,
+    CPI's invocation `inv`: `inv` is `ToVerifier` with data length `1691 + msgLen`; its data
+    bytes are the Verify tag 1 and the key, signature and message `cpiVerify` was given, under
+    the premise `VerifyInputsAbove` that those lie at or above the stack pointer (a premise of
+    that conjunct, NOT proved at the call sites: `Vote.verifySlot`, used by `propose`, `approve`
+    and `executeWithSigs`); and the return-data handler answered `inv` with exactly `some (pid, [1])`,
     `pad32 pid` (the program id the runtime reports) being `VERIFIER_ID`'s 32 bytes (see
     `cpiVerify_true_verifier_answer` on `pid`'s length).
     In lean-svm "the callee at `VERIFIER_ID` answered `[1]`" means exactly this handler answer;
@@ -239,7 +247,7 @@ theorem cpiVerify_true_only_if_verifier_answered_one (verifier pk sig msg msgLen
       cpiVerifyPre verifier pk sig msg msgLen s = .ok (s.stackSp - 1896) t ∧
       let inv := decodeCpiInvocation t.mem (s.stackSp - 1896) 0 0 0 0 t.callerProgramId
         t.txDataAllocated
-      ToVerifier t.mem inv ∧
+      ToVerifier t.mem inv ∧ inv.dataLen = 1691 + msgLen ∧
       (VerifyInputsAbove s pk sig msg msgLen →
         memReadBytes t.mem inv.dataPtr inv.dataLen.toNat =
           1 :: (memReadBytes s.mem pk 1024 ++ memReadBytes s.mem sig 666 ++
@@ -247,7 +255,7 @@ theorem cpiVerify_true_only_if_verifier_answered_one (verifier pk sig msg msgLen
       t.cpiReturnDataHandler = s.cpiReturnDataHandler ∧
       t.cpiReturnDataHandler t.mem inv = some (pid, [1]) ∧
       pad32 pid = pubkeyToBytes verifierKey := by
-  obtain ⟨t, pid, rdata, hpre, hv, hd, hk, hans, hh, hl, hp⟩ :=
+  obtain ⟨t, pid, rdata, hpre, hv, hdl, hd, hk, hans, hh, hl, hp⟩ :=
     cpiVerify_true_verifier_answer verifier pk sig msg msgLen s s' hkey hlo hnw hsp h
   have h1 : rdata = [1] := by
     have hle := hmax _ _ _ _ (hk ▸ hans)
@@ -258,15 +266,17 @@ theorem cpiVerify_true_only_if_verifier_answered_one (verifier pk sig msg msgLen
     match rdata, this, hh with
     | [x], _, hx => simp at hx; rw [hx]
   subst h1
-  exact ⟨t, pid, hpre, hv, hd, hk, hans, hp⟩
+  exact ⟨t, pid, hpre, hv, hdl, hd, hk, hans, hp⟩
 
 open VerifierPin VerdictOrigin in
 /-- **`cpiPrepare`'s `true` (a prepared key was accepted) comes from the pinned verifier's
     answer to our request (no new assumption).** From any state `s` meeting `cpiPrepare_pinned`'s
     hypotheses: if `cpiPrepare` returns `true`, then for the state `t` its CPI is made from
     (`cpiPreparePre`'s, `cpiPrepare_factors_at_cpi`) and that CPI's invocation `inv`: `inv` is
-    `ToVerifier`; its data bytes are the Prepare tag 0 and the 897 bytes at `rawPk` in `s` (when
-    those lie at or above the stack pointer); and the return-data handler answered `inv` with
+    `ToVerifier` with data length 898; its data bytes are the Prepare tag 0 and the 897 bytes at
+    `rawPk` in `s`, under the premise `PrepareInputAbove` that those lie at or above the stack
+    pointer (a premise of that conjunct, NOT proved at the call site: `Setup.installKey`, used by
+    `addKey` and by the ReplaceKey action of `execute` / `executeWithSigs`); and the return-data handler answered `inv` with
     `some (pid, rdata)`, `rdata`'s length 1024 as a u64 (so exactly 1024 bytes under
     `Assumptions.ReturnDataWithinMax`) and `pad32 pid` `VERIFIER_ID`'s 32 bytes.
     It does not state that the bytes copied to `out` are `rdata` (they are its first 1024 bytes,
@@ -282,7 +292,7 @@ theorem cpiPrepare_true_verifier_answer (verifier rawPk out : UInt64) (s s' : Sv
       cpiPreparePre verifier rawPk s = .ok (s.stackSp - 976) t ∧
       let inv := decodeCpiInvocation t.mem (s.stackSp - 976) 0 0 0 0 t.callerProgramId
         t.txDataAllocated
-      ToVerifier t.mem inv ∧
+      ToVerifier t.mem inv ∧ inv.dataLen = 898 ∧
       (PrepareInputAbove s rawPk →
         memReadBytes t.mem inv.dataPtr inv.dataLen.toNat = 0 :: memReadBytes s.mem rawPk 897) ∧
       t.cpiReturnDataHandler = s.cpiReturnDataHandler ∧
@@ -302,11 +312,13 @@ theorem cpiPrepare_true_verifier_answer (verifier rawPk out : UInt64) (s s' : Sv
   have hne : t'.returnData ≠ [] := fun e => by rw [e] at hl; simp at hl
   obtain ⟨pid, hans, hpid'⟩ := invoke_answer hinv hne
   rw [hpid'] at hw
-  refine ⟨t, pid, t'.returnData, hpre, ⟨?_, ?_, rfl, rfl⟩, ?_, hk.1, hans, hl, ?_⟩
+  refine ⟨t, pid, t'.returnData, hpre, ⟨?_, ?_, rfl, rfl⟩, ?_, ?_, hk.1, hans, hl, ?_⟩
   · show memReadPubkey t.mem (memReadU64 t.mem (s.stackSp - 976)) = verifierKey
     rw [memReadU64_eq_readU64, hpk, memReadPubkey_eq_readPubkey, hm.readPubkey hlo hnw, hkey]
   · show memReadU64 t.mem (s.stackSp - 976 + 16) = 0
     rw [memReadU64_eq_readU64, hml]
+  · show memReadU64 t.mem (s.stackSp - 976 + 32) = 898
+    rw [memReadU64_eq_readU64, hdl]
   · intro hin
     show memReadBytes t.mem (memReadU64 t.mem (s.stackSp - 976 + 24))
       (memReadU64 t.mem (s.stackSp - 976 + 32)).toNat = _
