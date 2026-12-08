@@ -64,6 +64,9 @@ def expectedHeadline : List Name := [
   -- Proofs/VerifierPinWitness.lean
   `LeanBunker.Proofs.cpiVerify_reaches_verifier_cpi,
   `LeanBunker.Proofs.cpiPrepare_reaches_verifier_cpi,
+  -- Proofs/CpiRequest.lean
+  `LeanBunker.Proofs.cpiVerify_factors_at_cpi,
+  `LeanBunker.Proofs.cpiPrepare_factors_at_cpi,
   -- Proofs/VerdictOrigin.lean
   `LeanBunker.Proofs.cpiVerify_true_verifier_answer,
   `LeanBunker.Proofs.cpiVerify_true_only_if_verifier_answered_one,
@@ -71,6 +74,8 @@ def expectedHeadline : List Name := [
   -- Proofs/VerdictOriginWitness.lean
   `LeanBunker.Proofs.cpiVerify_verdict_follows_verifier_answer,
   `LeanBunker.Proofs.cpiPrepare_result_follows_verifier_answer,
+  `LeanBunker.Proofs.cpiVerify_rejects_wrong_return_program_id,
+  `LeanBunker.Proofs.cpiVerify_verdict_follows_request_bytes,
   -- Proofs/Custody.lean
   `LeanBunker.Proofs.execute_no_cpi_unless_authorized,
   `LeanBunker.Proofs.executeWithSigs_no_cpi_below_threshold,

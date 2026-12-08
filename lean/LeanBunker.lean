@@ -20,6 +20,7 @@ import LeanBunker.Proofs.Basic
 import LeanBunker.Proofs.Assumptions
 import LeanBunker.Proofs.VerifierPin
 import LeanBunker.Proofs.VerifierPinWitness
+import LeanBunker.Proofs.CpiRequest
 import LeanBunker.Proofs.VerdictOrigin
 import LeanBunker.Proofs.VerdictOriginWitness
 import LeanBunker.Proofs.Frames

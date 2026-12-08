@@ -52,7 +52,8 @@ def accounts_above_stack : Assumption where
   name := "accounts_above_stack"
   statement := "Account data (from ACC_MEM_LO = 0x400000000) lies above every stack address, and \
     no region the proofs read wraps past 2^64 (hypotheses `hlo`, `hnw` of VerifierPin; `hv`, \
-    `hd`, `hn`, `hp` and their no-wrap companions of Custody and Nonce)."
+    `hd`, `hn`, `hp` and their no-wrap companions of Custody and Nonce; the premises \
+    `VerifyInputsAbove` / `PrepareInputAbove` of the VerdictOrigin data-bytes conjuncts)."
   justification := "Agave maps the input region at 0x400000000 and the stack at 0x200000000; \
     lean-svm's flat memory has no regions, so the proofs take the ordering as a hypothesis."
   discharged := false

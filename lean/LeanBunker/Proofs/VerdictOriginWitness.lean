@@ -46,7 +46,50 @@ theorem verdictRD_within (d : List UInt8) (hd : d.length ≤ 1024) :
     exact hd
   · cases h
 
+/-- A return-data model answering `(pid, [1])` to invocations whose program id is `VERIFIER_ID`. -/
+def pidRD (pid : List UInt8) :
+    (UInt64 → UInt8) → CpiInvocation → Option (List UInt8 × List UInt8) := fun mem inv =>
+  if memReadPubkey mem inv.progKeyPtr = verifierKey then some (pid, [1]) else none
+
+/-- A return-data model that looks at the request: to an invocation whose program id is
+    `VERIFIER_ID` it answers `VERIFIER_ID` with `[1]` if the request's data byte 1 (the first
+    key byte, for a Verify request) is `0x2a`, and with `[0]` otherwise. -/
+def keyByteRD : (UInt64 → UInt8) → CpiInvocation → Option (List UInt8 × List UInt8) :=
+  fun mem inv =>
+    if memReadPubkey mem inv.progKeyPtr = verifierKey then
+      some (pubkeyToBytes verifierKey, if mem (inv.dataPtr + 1) = 0x2a then [1] else [0])
+    else none
+
+/-- `wState` and the rc-0 callee, with return data `pidRD pid`. -/
+def pidState (pid : List UInt8) : SvmState :=
+  { withH wState (pinH 0 1) with cpiReturnDataHandler := pidRD pid }
+
+/-- `wState` with byte `b` at the key input `0x300000000`, the rc-0 callee, and `keyByteRD`. -/
+def keyState (b : UInt8) : SvmState :=
+  { withH (wState.writeU8 0x300000000 b) (pinH 0 1) with cpiReturnDataHandler := keyByteRD }
+
 end VerdictOrigin
+
+open VerifierPin VerdictOrigin in
+/-- The program id is checked: a return-data handler answering `[1]` to `VERIFIER_ID` but with
+    program id 32 zero bytes (not `VERIFIER_ID`) makes `cpiVerify` fail with
+    `InvalidAccountData` (it returns neither `true` nor `false`). Evaluated by the kernel. -/
+theorem cpiVerify_rejects_wrong_return_program_id :
+    errCode (cpiVerify wAcc 0x300000000 0x300001000 0 0 (pidState (List.replicate 32 0))) =
+      some Err.invalidAccountData := by
+  decide +kernel
+
+open VerifierPin VerdictOrigin in
+/-- The verdict follows the answer about the actual request: with `keyByteRD`, which answers
+    `[1]` only if the request's first key byte is `0x2a`, `cpiVerify` returns `true` when the key
+    input (at `0x300000000`) starts with `0x2a` and `false` when it starts with 0. Evaluated by
+    the kernel. -/
+theorem cpiVerify_verdict_follows_request_bytes :
+    okVal (cpiVerify wAcc 0x300000000 0x300001000 0 0 (keyState 0x2a)) = some true ∧
+    okVal (cpiVerify wAcc 0x300000000 0x300001000 0 0 (keyState 0)) = some false := by
+  refine ⟨?_, ?_⟩
+  · decide +kernel
+  · decide +kernel
 
 open VerifierPin VerdictOrigin in
 /-- Non-vacuity of `cpiVerify_true_verifier_answer` and
