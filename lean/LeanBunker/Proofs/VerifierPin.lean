@@ -384,7 +384,9 @@ theorem checkVerifier_ok {acc : AccountView} {s s' : SvmState} {u : Unit}
     FUNCTION-LEVEL ONLY: `hkey` is what `checkVerifier_ok` gives where `checkVerifier` runs, but
     the frame from there to the call sites (that the key bytes are still `VERIFIER_ID` when
     `approve` / `propose` / `addKey` / `executeWithSigs` reach `cpiVerify` / `cpiPrepare`) is NOT
-    proved.
+    proved. For runs where `approve` / `propose` succeed it holds in effect:
+    `approve_ok_only_if_verifier_answered_one` and `propose_ok_only_if_verifier_answered_one`
+    take no verifier-key hypothesis.
     Non-vacuity: `cpiVerify_reaches_verifier_cpi` / `cpiPrepare_reaches_verifier_cpi` exhibit a
     state where two handlers that differ ONLY on invocations whose program id is `VERIFIER_ID`
     give different outcomes, so the CPI is really reached and really targets `VERIFIER_ID`.
