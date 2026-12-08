@@ -85,7 +85,10 @@ def expectedHeadline : List Name := [
   -- Proofs/VerifySlot.lean
   `LeanBunker.Proofs.verifySlot_ok_only_if_verifier_answered_one,
   -- Proofs/VerifySlotWitness.lean
-  `LeanBunker.Proofs.verifySlot_ok_witness
+  `LeanBunker.Proofs.verifySlot_ok_witness,
+  -- Proofs/VerifySlotHandlers.lean
+  `LeanBunker.Proofs.approve_ok_only_if_verifier_answered_one,
+  `LeanBunker.Proofs.propose_ok_only_if_verifier_answered_one
 ]
 
 /-- Whether `n` is a headline theorem name: last component `I<digit>...` or `trace_...`, or

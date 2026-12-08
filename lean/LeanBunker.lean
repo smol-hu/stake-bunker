@@ -28,3 +28,4 @@ import LeanBunker.Proofs.Custody
 import LeanBunker.Proofs.Nonce
 import LeanBunker.Proofs.VerifySlot
 import LeanBunker.Proofs.VerifySlotWitness
+import LeanBunker.Proofs.VerifySlotHandlers
