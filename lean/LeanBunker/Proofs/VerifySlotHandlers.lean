@@ -78,7 +78,29 @@ theorem KeepsM.createProgramAddress (sp sl pid out : UInt64) :
         · cases h; exact ⟨rfl, rfl, rfl⟩
 
 /-- `KeepsM` for straight-line `do` code over the leaves above. -/
-local macro "kpm" : tactic => `(tactic| repeat' (first | (with_reducible intro _) | (with_reducible apply KeepsM.bind) | (with_reducible apply KeepsM.ite) | (with_reducible exact KeepsM.storeU8 _ _ _) | (with_reducible exact KeepsM.storeU16 _ _ _) | (with_reducible exact KeepsM.storeU32 _ _ _) | (with_reducible exact KeepsM.storeU64 _ _ _) | (with_reducible exact KeepsM.stackAlloc _) | (with_reducible exact KeepsM.createProgramAddress _ _ _ _) | (with_reducible exact KeepsM.of_pureM (PureM.loadU8 _ _)) | (with_reducible exact KeepsM.of_pureM (PureM.loadU64 _ _)) | (with_reducible exact KeepsM.of_pureM (PureM.rawLoadU8 _)) | (with_reducible exact KeepsM.of_pureM (PureM.rawLoadU64 _)) | (with_reducible exact KeepsM.of_pureM (PureM.pubkeyEq _ _)) | (with_reducible exact KeepsM.of_pureM (PureM.isWritable _)) | (with_reducible exact KeepsM.of_pureM (PureM.dataLen _)) | (with_reducible exact KeepsM.of_pureM (PureM.pure _)) | (with_reducible exact KeepsM.of_pureM (PureM.fail _)) | (with_reducible exact KeepsM.of_pureM (PureM.require _ _)) | (with_reducible exact KeepsM.of_pureM (Frames.bfail_pureM _)) | split | (dsimp only)))
+local macro "kpm" : tactic => `(tactic| repeat' (first
+  | (with_reducible intro _)
+  | (with_reducible apply KeepsM.bind)
+  | (with_reducible apply KeepsM.ite)
+  | (with_reducible exact KeepsM.storeU8 _ _ _)
+  | (with_reducible exact KeepsM.storeU16 _ _ _)
+  | (with_reducible exact KeepsM.storeU32 _ _ _)
+  | (with_reducible exact KeepsM.storeU64 _ _ _)
+  | (with_reducible exact KeepsM.stackAlloc _)
+  | (with_reducible exact KeepsM.createProgramAddress _ _ _ _)
+  | (with_reducible exact KeepsM.of_pureM (PureM.loadU8 _ _))
+  | (with_reducible exact KeepsM.of_pureM (PureM.loadU64 _ _))
+  | (with_reducible exact KeepsM.of_pureM (PureM.rawLoadU8 _))
+  | (with_reducible exact KeepsM.of_pureM (PureM.rawLoadU64 _))
+  | (with_reducible exact KeepsM.of_pureM (PureM.pubkeyEq _ _))
+  | (with_reducible exact KeepsM.of_pureM (PureM.isWritable _))
+  | (with_reducible exact KeepsM.of_pureM (PureM.dataLen _))
+  | (with_reducible exact KeepsM.of_pureM (PureM.pure _))
+  | (with_reducible exact KeepsM.of_pureM (PureM.fail _))
+  | (with_reducible exact KeepsM.of_pureM (PureM.require _ _))
+  | (with_reducible exact KeepsM.of_pureM (Frames.bfail_pureM _))
+  | split
+  | (dsimp only)))
 
 theorem checkVoting_keeps (acc progId : UInt64) : KeepsM (Vote.checkVoting acc progId) := by
   unfold Vote.checkVoting checkBunker writeBunkerSigner CPI.writePdaSignerSeeds4
@@ -103,6 +125,37 @@ theorem bfail_bind_ne {α β : Type} {e : BunkerError} {f : α → SolanaM β} {
   rw [bind_ok_iff] at h
   obtain ⟨_, _, h, _⟩ := h
   cases h
+
+/-- The prefix `approve` and `propose` share, up to `checkVoting`: two `require`s, the two view
+    loads, `checkVerifier` and `checkVoting`. On success the views are `s`'s, the verifier key is
+    `VERIFIER_ID`, `checkVoting` ran from `s` itself, and its end state `s6` has a stack pointer
+    at most 120 below `s`'s, the bytes of `s` at or above `s.stackSp` and `s`'s CPI fields. -/
+theorem vote_prefix {views progId : UInt64} {c1 c2 : Bool} {e1 e2 bunker verifier : UInt64}
+    {s s1 s2 s3 s4 s5 s6 : SvmState} {u1 u2 u5 u6 : Unit} (hsp : 120 ≤ s.stackSp.toNat)
+    (h1 : SolanaM.require c1 e1 s = .ok u1 s1) (h2 : SolanaM.require c2 e2 s1 = .ok u2 s2)
+    (h3 : loadU64 views 0 s2 = .ok bunker s3) (h4 : loadU64 views 8 s3 = .ok verifier s4)
+    (h5 : checkVerifier verifier s4 = .ok u5 s5)
+    (h6 : Vote.checkVoting bunker progId s5 = .ok u6 s6) :
+    bunker = s.readU64 views ∧ verifier = s.readU64 (views + 8) ∧
+      readPubkey s (AccountView.keyPtr verifier) = verifierKey ∧
+      Vote.checkVoting bunker progId s = .ok () s6 ∧
+      s6.stackSp.toNat ≤ s.stackSp.toNat ∧ s.stackSp.toNat ≤ s6.stackSp.toNat + 120 ∧
+      MemAbove s.stackSp.toNat s s6 ∧ Keeps s s6 := by
+  obtain ⟨-, hs1⟩ := (require_ok_iff _ _ _ _ _).mp h1
+  subst s1
+  obtain ⟨-, hs2⟩ := (require_ok_iff _ _ _ _ _).mp h2
+  subst s2
+  obtain ⟨hb, hs3⟩ := (loadU64_ok_iff _ _ _ _ _).mp h3
+  subst s3
+  rw [u64_add_0] at hb
+  subst bunker
+  obtain ⟨hv, hs4⟩ := (loadU64_ok_iff _ _ _ _ _).mp h4
+  subst s4 verifier
+  obtain ⟨hs5, hkey⟩ := checkVerifier_ok h5
+  subst s5
+  obtain ⟨-, -, l6, u6, m6⟩ := Frames.Frame.checkVoting (fun _ => False) _ _ _ _ _ hsp h6
+  exact ⟨rfl, rfl, hkey, h6, by simpa using l6, by simpa using u6, fun x hx => m6 x hx id,
+    checkVoting_keeps _ _ _ _ _ h6⟩
 
 end VerifySlot
 
@@ -208,10 +261,13 @@ open VerifierPin VerdictOrigin VerifySlot Frames in
     bytes at `ixPtr` and the 32 bytes at `progId` lie there too, the stack has 2136 bytes
     (`checkVoting`'s 120 + `verifySlot`'s 120 + `cpiVerify`'s 1896;
     `Assumptions.stack_has_room`, `Assumptions.accounts_above_stack`), and Agave's return-data
-    cap holds (`hmax`): if `Vote.approve` succeeds, then `VerifierAnsweredOne` holds for some
-    `sv` (in the proof, the state `approve` calls `verifySlot` from), for `bunker`, `verifier`,
-    `progId`, slot index `s.readU8 (ixPtr + 1)` (the byte after the tag), the pending hash at
-    `d + OFF_PENDING_HASH` (`d` the bunker's data) and the signature at `ixPtr + 2`: the CPI
+    cap holds (`hmax`): if `Vote.approve` succeeds, then for `sv`, the state `checkVoting`
+    leaves when run from `s` (`approve` calls `verifySlot` from it: everything in between is
+    pure), `verifySlot` succeeds from `sv` and `VerifierAnsweredOne` holds for `bunker`,
+    `verifier`, `progId`, slot index `s.readU8 (ixPtr + 1)` (the byte after the tag), the
+    pending hash at `d + OFF_PENDING_HASH` (`d` the bunker's data) and the signature at
+    `ixPtr + 2`. Since `checkVoting`, `verifySlot`'s message write and `cpiVerifyPre` are
+    deterministic, `sv`, `sm` and `t` are the states of the actual run: the CPI
     went to `VERIFIER_ID` with data `1 ‖ s's key slot ‖ s's 666 signature bytes ‖ the approval
     message over s's program id, bunker key, nonce and pending hash`, and the return-data
     handler answered it with exactly `[1]`. `index < 3` and the verifier key being
@@ -232,6 +288,10 @@ theorem approve_ok_only_if_verifier_answered_one (views n ixPtr ixLen progId : U
     (hmax : Assumptions.ReturnDataWithinMax s.cpiReturnDataHandler)
     (h : Vote.approve views n ixPtr ixLen progId s = .ok () s') :
     ∃ sv : SvmState,
+      Vote.checkVoting (s.readU64 views) progId s = .ok () sv ∧
+      (∃ sv', Vote.verifySlot (s.readU64 views) (s.readU64 (views + 8)) progId
+        (s.readU8 (ixPtr + 1)) (AccountView.dataPtr (s.readU64 views) + OFF_PENDING_HASH)
+        (ixPtr + 2) sv = .ok () sv') ∧
       VerifierAnsweredOne s sv (s.readU64 views) (s.readU64 (views + 8)) progId
         (s.readU8 (ixPtr + 1)) (AccountView.dataPtr (s.readU64 views) + OFF_PENDING_HASH)
         (ixPtr + 2) := by
@@ -240,24 +300,12 @@ theorem approve_ok_only_if_verifier_answered_one (views n ixPtr ixLen progId : U
   simp only [bind_ok_iff] at h
   obtain ⟨_, s1, h1, _, s2, h2, bunker, s3, h3, verifier, s4, h4, _, s5, h5, _, s6, h6,
     index, s7, h7, pending, s8, h8, h9⟩ := h
-  obtain ⟨-, hs1⟩ := (require_ok_iff _ _ _ _ _).mp h1
-  subst s1
-  obtain ⟨-, hs2⟩ := (require_ok_iff _ _ _ _ _).mp h2
-  subst s2
-  obtain ⟨hb, hs3⟩ := (loadU64_ok_iff _ _ _ _ _).mp h3
-  subst s3
-  rw [u64_add_0] at hb
-  subst bunker
-  obtain ⟨hv, hs4⟩ := (loadU64_ok_iff _ _ _ _ _).mp h4
-  subst s4 verifier
-  obtain ⟨hs5, hkey⟩ := checkVerifier_ok h5
-  subst s5
-  obtain ⟨-, -, l6, u6, m6⟩ := Frame.checkVoting (fun _ => False) _ _ _ _ _
-    (by omega) h6
-  have k6 := checkVoting_keeps _ _ _ _ _ h6
-  have M6 : MemAbove s.stackSp.toNat s s6 := fun x hx => m6 x hx id
-  have e1 : (ixPtr + 1).toNat = ixPtr.toNat + 1 := toNat_add (by simp only [UInt64.reduceToNat]; omega)
-  have e2 : (ixPtr + 2).toNat = ixPtr.toNat + 2 := toNat_add (by simp only [UInt64.reduceToNat]; omega)
+  obtain ⟨hb, hv, hkey, hcv, l6, u6, M6, k6⟩ := vote_prefix (by omega) h1 h2 h3 h4 h5 h6
+  subst bunker verifier
+  have e1 : (ixPtr + 1).toNat = ixPtr.toNat + 1 :=
+    toNat_add (by simp only [UInt64.reduceToNat]; omega)
+  have e2 : (ixPtr + 2).toNat = ixPtr.toNat + 2 :=
+    toNat_add (by simp only [UInt64.reduceToNat]; omega)
   have e80 : (AccountView.dataPtr (s.readU64 views) + OFF_PENDING_HASH).toNat =
       (AccountView.dataPtr (s.readU64 views)).toNat + 80 :=
     toNat_add (by simp only [OFF_PENDING_HASH, UInt64.reduceToNat]; omega)
@@ -278,7 +326,7 @@ theorem approve_ok_only_if_verifier_answered_one (views n ixPtr ixLen progId : U
     · exact absurd h12 bfail_bind_ne
     · rw [bind_ok_iff] at h12
       obtain ⟨_, s13, h13, -⟩ := h12
-      exact ⟨s6, verifySlot_lift hsp (by simpa using l6) (by simpa using u6) M6 k6 hbk hbkw hd hdw
+      exact ⟨s6, hcv, ⟨s13, h13⟩, verifySlot_lift hsp l6 u6 M6 k6 hbk hbkw hd hdw
         hidx hp hpw (by omega) (by omega) (by omega) (by omega) hkey hvk hvkw hmax h13⟩
   · exact absurd h9 bfail_bind_ne
 
@@ -288,13 +336,16 @@ open VerifierPin VerdictOrigin VerifySlot Frames in
     proposed hash (all read in the state `propose` starts in).** Hypotheses as
     `approve_ok_only_if_verifier_answered_one`, with the 700 instruction-data bytes at `ixPtr`.
     If `Vote.propose` succeeds (it fails `AlreadyApproved` or calls `verifySlot` exactly once),
-    then `VerifierAnsweredOne` holds for some `sv` (in the proof, the state at the `verifySlot`
-    call), for `bunker = s.readU64 views`, `verifier = s.readU64 (views + 8)`, `progId`, slot
-    index `s.readU8 (ixPtr + 33)`, the action hash at `ixPtr + 1` and the signature at
-    `ixPtr + 34`: the CPI went to `VERIFIER_ID` with data `1 ‖ s's key slot ‖ s's 666 signature
-    bytes ‖ the approval message over s's program id, bunker key, nonce and the 32 hash bytes at
-    ixPtr + 1`, and the return-data handler answered it with exactly `[1]`. `index < 3` and the
-    verifier key being `VERIFIER_ID` are not hypotheses (`checkKeyIndex`, `checkVerifier`).
+    then for `sv`, the state `checkVoting` leaves when run from `s` (the `verifySlot` call
+    state: everything in between is pure), `verifySlot` succeeds from `sv` and
+    `VerifierAnsweredOne` holds for `bunker = s.readU64 views`,
+    `verifier = s.readU64 (views + 8)`, `progId`, slot index `s.readU8 (ixPtr + 33)`, the
+    action hash at `ixPtr + 1` and the signature at `ixPtr + 34` (`sv`, `sm`, `t` are the
+    states of the actual run, as for `approve`): the CPI went to `VERIFIER_ID` with data
+    `1 ‖ s's key slot ‖ s's 666 signature bytes ‖ the approval message over s's program id,
+    bunker key, nonce and the 32 hash bytes at ixPtr + 1`, and the return-data handler answered
+    it with exactly `[1]`. `index < 3` and the verifier key being `VERIFIER_ID` are not
+    hypotheses (`checkKeyIndex`, `checkVerifier`).
     Nothing about what code runs at `VERIFIER_ID` or Falcon soundness
     (`Assumptions.verifier_program_is_falcon_verify`). -/
 theorem propose_ok_only_if_verifier_answered_one (views n ixPtr ixLen progId : UInt64)
@@ -311,6 +362,9 @@ theorem propose_ok_only_if_verifier_answered_one (views n ixPtr ixLen progId : U
     (hmax : Assumptions.ReturnDataWithinMax s.cpiReturnDataHandler)
     (h : Vote.propose views n ixPtr ixLen progId s = .ok () s') :
     ∃ sv : SvmState,
+      Vote.checkVoting (s.readU64 views) progId s = .ok () sv ∧
+      (∃ sv', Vote.verifySlot (s.readU64 views) (s.readU64 (views + 8)) progId
+        (s.readU8 (ixPtr + 33)) (ixPtr + 1) (ixPtr + 34) sv = .ok () sv') ∧
       VerifierAnsweredOne s sv (s.readU64 views) (s.readU64 (views + 8)) progId
         (s.readU8 (ixPtr + 33)) (ixPtr + 1) (ixPtr + 34) := by
   have hlt := s.stackSp.toNat_lt
@@ -318,22 +372,10 @@ theorem propose_ok_only_if_verifier_answered_one (views n ixPtr ixLen progId : U
   simp only [bind_ok_iff] at h
   obtain ⟨_, s1, h1, _, s2, h2, bunker, s3, h3, verifier, s4, h4, _, s5, h5, _, s6, h6,
     index, s7, h7, _, s8, h8, pending, s9, h9, same, s10, h10, appr, s11, h11, h12⟩ := h
-  obtain ⟨-, hs1⟩ := (require_ok_iff _ _ _ _ _).mp h1
-  subst s1
-  obtain ⟨-, hs2⟩ := (require_ok_iff _ _ _ _ _).mp h2
-  subst s2
-  obtain ⟨hb, hs3⟩ := (loadU64_ok_iff _ _ _ _ _).mp h3
-  subst s3
-  rw [u64_add_0] at hb
-  subst bunker
-  obtain ⟨hv, hs4⟩ := (loadU64_ok_iff _ _ _ _ _).mp h4
-  subst s4 verifier
-  obtain ⟨hs5, hkey⟩ := checkVerifier_ok h5
-  subst s5
-  obtain ⟨-, -, l6, u6, m6⟩ := Frame.checkVoting (fun _ => False) _ _ _ _ _ (by omega) h6
-  have k6 := checkVoting_keeps _ _ _ _ _ h6
-  have M6 : MemAbove s.stackSp.toNat s s6 := fun x hx => m6 x hx id
-  have e1 : (ixPtr + 1).toNat = ixPtr.toNat + 1 := toNat_add (by simp only [UInt64.reduceToNat]; omega)
+  obtain ⟨hb, hv, hkey, hcv, l6, u6, M6, k6⟩ := vote_prefix (by omega) h1 h2 h3 h4 h5 h6
+  subst bunker verifier
+  have e1 : (ixPtr + 1).toNat = ixPtr.toNat + 1 :=
+    toNat_add (by simp only [UInt64.reduceToNat]; omega)
   have e33 : (ixPtr + 33).toNat = ixPtr.toNat + 33 :=
     toNat_add (by simp only [UInt64.reduceToNat]; omega)
   have e34 : (ixPtr + 34).toNat = ixPtr.toNat + 34 :=
@@ -354,7 +396,7 @@ theorem propose_ok_only_if_verifier_answered_one (views n ixPtr ixLen progId : U
   · exact absurd h12 bfail_bind_ne
   · rw [bind_ok_iff] at h12
     obtain ⟨_, s13, h13, -⟩ := h12
-    exact ⟨s6, verifySlot_lift hsp (by simpa using l6) (by simpa using u6) M6 k6 hbk hbkw hd hdw
+    exact ⟨s6, hcv, ⟨s13, h13⟩, verifySlot_lift hsp l6 u6 M6 k6 hbk hbkw hd hdw
       hidx hp hpw (by omega) (by omega) (by omega) (by omega) hkey hvk hvkw hmax h13⟩
 
 end LeanBunker.Proofs

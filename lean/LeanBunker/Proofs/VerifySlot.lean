@@ -11,8 +11,9 @@
   * `verifySlot_ok_only_if_verifier_answered_one`: under layout hypotheses (accounts and
     instruction data above the stack pointer, no wrap, stack room), Agave's return-data cap
     (`hmax`) and `hkey` (the `verifier` account's key is `VERIFIER_ID`, what `checkVerifier_ok`
-    gives where the handlers run `checkVerifier`), if `verifySlot` succeeds then its CPI went to `VERIFIER_ID` with data exactly
-    `1 ‖ key slot ‖ sig ‖ approval message`, and the return-data handler answered it with `[1]`.
+    gives where the handlers run `checkVerifier`), if `verifySlot` succeeds then its CPI went
+    to `VERIFIER_ID` with data exactly `1 ‖ key slot ‖ sig ‖ approval message`, and the
+    return-data handler answered it with `[1]`.
     It composes `writeApprovalMessage_ok` with `cpiVerify_true_only_if_verifier_answered_one`,
     discharging that theorem's `VerifyInputsAbove` premise.
   Nothing here says what code runs at `VERIFIER_ID` or that Falcon is sound
@@ -131,7 +132,8 @@ theorem Wrote.writeU32 (s : SvmState) (a : UInt64) (v : UInt32) (ha : a.toNat + 
   have e2 : (a + 2).toNat = a.toNat + 2 := toNat_add (by simp only [UInt64.reduceToNat]; omega)
   exact (Wrote.writeU16 s a v.toUInt16 (by omega)).append
     (by simp only [List.length_append, List.length_singleton]; omega)
-    (by simp only [List.length_append, List.length_singleton]; exact e2) (Wrote.writeU16 _ (a + 2) _ (by rw [e2]; omega))
+    (by simp only [List.length_append, List.length_singleton]; exact e2)
+    (Wrote.writeU16 _ (a + 2) _ (by rw [e2]; omega))
 
 theorem Wrote.writeU64 (s : SvmState) (a v : UInt64) (ha : a.toNat + 8 ≤ 2 ^ 64) :
     Wrote a (u64ToLeBytes v) s (s.writeU64 a v) := by
@@ -206,7 +208,8 @@ theorem writeApprovalMessage_ok {out progId bunkerKey nonce hash : UInt64} {s s'
   have w4 := Wrote.writeU8 s3 (out + 14) 0x31
   rw [← h4] at w4
   have w14 := ((w1.append (by msg_lens) (by rw [e 8 (by decide)]; msg_lens) w2).append (by msg_lens)
-    (by rw [e 12 (by decide)]; msg_lens) w3).append (by msg_lens) (by rw [e 14 (by decide)]; msg_lens) w4
+    (by rw [e 12 (by decide)]; msg_lens) w3).append (by msg_lens)
+    (by rw [e 14 (by decide)]; msg_lens) w4
   have o4 := MemOutside.mono w14.2.1 (hi' := out.toNat + 119) (by msg_lens)
   have w5 := Wrote.pubkeyCopy (by rw [e 15 (by decide)]; simp; omega) hp1
     (by rw [e 15 (by decide)]; simp; omega) h5
@@ -323,7 +326,8 @@ theorem verifySlot_ok_only_if_verifier_answered_one (bunker verifier : AccountVi
   generalize hD : AccountView.dataPtr bunker = d at hd hdw h3 h4 ⊢
   have hlt := s.stackSp.toNat_lt
   have hm : (s.stackSp - 120).toNat = s.stackSp.toNat - 120 := by
-    rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by simp only [UInt64.reduceToNat]; omega))]
+    rw [UInt64.toNat_sub_of_le _ _
+      (UInt64.le_iff_toNat_le.mpr (by simp only [UInt64.reduceToNat]; omega))]
     simp only [UInt64.reduceToNat]
   -- the message
   obtain ⟨hmsgB, hout3, hk3, hsp3⟩ := writeApprovalMessage_ok (by omega)
@@ -338,7 +342,8 @@ theorem verifySlot_ok_only_if_verifier_answered_one (bunker verifier : AccountVi
     omega
   have e112 : (d + OFF_KEYS).toNat = d.toNat + 112 :=
     toNat_add (by simp only [OFF_KEYS, UInt64.reduceToNat]; omega)
-  have hpk : (d + OFF_KEYS + index.toUInt64 * KEY_LEN).toNat = d.toNat + 112 + index.toNat * 1024 := by
+  have hpk : (d + OFF_KEYS + index.toUInt64 * KEY_LEN).toNat =
+      d.toNat + 112 + index.toNat * 1024 := by
     rw [toNat_add (by rw [e112, hmul]; omega), e112, hmul]
   -- the CPI
   obtain ⟨t, pid, hpre, hv, hdl, hdat, hk, hans, hpid⟩ :=
