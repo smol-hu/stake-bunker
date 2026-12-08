@@ -212,7 +212,7 @@ theorem Frame.writeBunkerSigner {R : UInt64 → Prop} (d : Nat) (buf i b bp : UI
     (hb : buf.toNat + 88 ≤ 2 ^ 64) (hR : ∀ x, inSpan buf 88 x → R x) :
     Frame R d (LeanBunker.writeBunkerSigner buf i b bp) := by
   refine Frame.mono (R1 := inSpan buf 88) ?_ hR (Nat.le_refl _)
-  unfold LeanBunker.writeBunkerSigner
+  unfold LeanBunker.writeBunkerSigner CPI.writePdaSignerSeeds4
   frm
   frmside
 

@@ -38,7 +38,7 @@ theorem checkVerifier_hfree (a : AccountView) : HFree (checkVerifier a) := by
   unfold checkVerifier; have := keyIs_hfree; hfree
 
 theorem checkVoting_hfree (a p : UInt64) : HFree (Vote.checkVoting a p) := by
-  unfold Vote.checkVoting checkBunker writeBunkerSigner
+  unfold Vote.checkVoting checkBunker writeBunkerSigner CPI.writePdaSignerSeeds4
   have := keyIs_hfree; have := bfail_hfree (α := Unit); hfree
 
 theorem isWritable_hfree (a : AccountView) : HFree (AccountView.isWritable a) := by

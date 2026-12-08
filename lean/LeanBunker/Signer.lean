@@ -3,7 +3,8 @@
   and the PDA-signed system program CPIs that create the bunker account.
 
   C ABI (`sol_invoke_signed_c`): `SolSignerSeedC` = `[addr, len]` (16 B),
-  `SolSignerSeedsC` = `[seeds_addr, seeds_len]` (16 B).
+  `SolSignerSeedsC` = `[seeds_addr, seeds_len]` (16 B); both arrays are written by lean-svm's
+  `CPI.writePdaSignerSeeds4`.
 -/
 import LeanSVM
 
@@ -12,34 +13,25 @@ open LeanSVM.CPI
 
 namespace LeanBunker
 
-/-- Bytes `writeBunkerSigner` uses: `"bunker"` (8, padded) + 4 seeds (64) + 1 signer (16). -/
+/-- Bytes `writeBunkerSigner` uses: `"bunker"` (8, padded) + `writePdaSignerSeeds4`'s 80
+    (4 seeds, 64, then 1 signer, 16). -/
 abbrev SIGNER_BUF_LEN : UInt64 := 88
 /-- Offset of the 4-entry `SolSignerSeedC` array inside the signer buffer. -/
 abbrev SIGNER_SEEDS_OFF : UInt64 := 8
-/-- Offset of the 1-entry `SolSignerSeedsC` array inside the signer buffer. -/
+/-- Offset of the 1-entry `SolSignerSeedsC` array inside the signer buffer
+    (`writePdaSignerSeeds4` puts it 64 bytes after the seed array). -/
 abbrev SIGNER_SIGNERS_OFF : UInt64 := 72
 
 /-- Write the bunker signer into `buf` (`SIGNER_BUF_LEN` bytes): seeds `b"bunker"`, the 32 bytes
-    at `initializerPtr`, the 32 bytes at `bunkerIdPtr`, the 1 byte at `bumpPtr`. Returns the
+    at `initializerPtr`, the 32 bytes at `bunkerIdPtr`, the 1 byte at `bumpPtr`. The seed and
+    signer arrays are lean-svm's `writePdaSignerSeeds4` at `buf + SIGNER_SEEDS_OFF`. Returns the
     `SolSignerSeedsC*` (1 signer of 4 seeds); its seed array (`buf + SIGNER_SEEDS_OFF`) also serves
     `sol_create_program_address` / `sol_try_find_program_address` (first 3 seeds). -/
 @[noinline] def writeBunkerSigner (buf : Ptr) (initializerPtr bunkerIdPtr bumpPtr : Ptr) :
     SolanaM Ptr := do
   storeU32 buf 0 0x6b6e7562 -- "bunk"
   storeU16 buf 4 0x7265     -- "er"
-  let seeds := buf + SIGNER_SEEDS_OFF
-  storeU64 seeds 0  buf
-  storeU64 seeds 8  6
-  storeU64 seeds 16 initializerPtr
-  storeU64 seeds 24 32
-  storeU64 seeds 32 bunkerIdPtr
-  storeU64 seeds 40 32
-  storeU64 seeds 48 bumpPtr
-  storeU64 seeds 56 1
-  let signers := buf + SIGNER_SIGNERS_OFF
-  storeU64 signers 0 seeds
-  storeU64 signers 8 4
-  return signers
+  writePdaSignerSeeds4 (buf + SIGNER_SEEDS_OFF) buf 6 initializerPtr 32 bunkerIdPtr 32 bumpPtr 1
 
 /-- System `CreateAccount { lamports, space, owner }` from `payer` (signs) to the PDA `pda`,
     which signs through `signers` (a `SolSignerSeedsC*` from `writeBunkerSigner`). -/
