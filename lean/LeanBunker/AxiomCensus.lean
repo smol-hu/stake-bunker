@@ -81,7 +81,9 @@ def expectedHeadline : List Name := [
   `LeanBunker.Proofs.execute_no_cpi_unless_authorized,
   `LeanBunker.Proofs.executeWithSigs_no_cpi_below_threshold,
   -- Proofs/Nonce.lean
-  `LeanBunker.Proofs.execute_success_bumps_nonce
+  `LeanBunker.Proofs.execute_success_bumps_nonce,
+  -- Proofs/VerifySlot.lean
+  `LeanBunker.Proofs.verifySlot_ok_only_if_verifier_answered_one
 ]
 
 /-- Whether `n` is a headline theorem name: last component `I<digit>...` or `trace_...`, or

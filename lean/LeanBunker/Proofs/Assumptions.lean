@@ -53,7 +53,9 @@ def accounts_above_stack : Assumption where
   statement := "Account data (from ACC_MEM_LO = 0x400000000) lies above every stack address, and \
     no region the proofs read wraps past 2^64 (hypotheses `hlo`, `hnw` of VerifierPin; `hv`, \
     `hd`, `hn`, `hp` and their no-wrap companions of Custody and Nonce; the premises \
-    `VerifyInputsAbove` / `PrepareInputAbove` of the VerdictOrigin data-bytes conjuncts)."
+    `VerifyInputsAbove` / `PrepareInputAbove` of the VerdictOrigin data-bytes conjuncts; the \
+    bunker, `progId`, `hash`, `sig` and verifier hypotheses of \
+    verifySlot_ok_only_if_verifier_answered_one)."
   justification := "Agave maps the input region at 0x400000000 and the stack at 0x200000000; \
     lean-svm's flat memory has no regions, so the proofs take the ordering as a hypothesis."
   discharged := false
@@ -63,7 +65,8 @@ def stack_has_room : Assumption where
   name := "stack_has_room"
   statement := "When a function allocates n stack bytes, the stack pointer is at least n \
     (hypotheses `hsp`: 1896 for cpiVerify, 976 for cpiPrepare, 168 for the Custody \
-    theorems, 776 for execute_success_bumps_nonce)."
+    theorems, 776 for execute_success_bumps_nonce, 2016 = 120 + 1896 for \
+    verifySlot_ok_only_if_verifier_answered_one)."
   justification := "On Agave an SBF stack overflow aborts the transaction (no effect); lean-svm's \
     stackAlloc subtracts with wraparound, so the proofs exclude the wrap by hypothesis."
   discharged := false
