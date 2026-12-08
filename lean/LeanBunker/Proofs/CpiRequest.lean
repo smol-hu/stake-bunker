@@ -235,8 +235,10 @@ theorem cpiPrepare_factors_at_cpi (verifier rawPk out : UInt64) :
   simp only [bind_assoc, pure_bind]
 
 /-- `cpiVerify`'s inputs lie at or above the stack pointer (on Agave accounts, instruction data
-    and the caller's stack buffers do; `Assumptions.accounts_above_stack`) and do not wrap. Not
-    proved at the call sites. -/
+    and the caller's stack buffers do; `Assumptions.accounts_above_stack`) and do not wrap.
+    Discharged for `Vote.verifySlot` by `verifySlot_ok_only_if_verifier_answered_one` (hence
+    `approve`, `propose`); `executeWithSigs` uses verifySlot per entry but no loop-level
+    statement. -/
 def VerifyInputsAbove (s : SvmState) (pk sig msg msgLen : UInt64) : Prop :=
   s.stackSp.toNat ≤ pk.toNat ∧ pk.toNat + 1024 ≤ 2 ^ 64 ∧
   s.stackSp.toNat ≤ sig.toNat ∧ sig.toNat + 666 ≤ 2 ^ 64 ∧

@@ -10,7 +10,10 @@
   This module proves, under `cpiVerify_pinned`'s hypotheses: if `cpiVerify` returns `true`, then
   `inv` is `ToVerifier` with data length `1691 + msgLen`, its data bytes are the Verify tag 1
   and the key, signature and message `cpiVerify` was given (under the premise that those lie at
-  or above the stack pointer, `VerifyInputsAbove`, which is not proved at the call sites), and
+  or above the stack pointer, `VerifyInputsAbove`: discharged for `Vote.verifySlot` by
+  `verifySlot_ok_only_if_verifier_answered_one` (hence `approve`, `propose`); still a premise of
+  this generic theorem; `executeWithSigs` uses verifySlot per entry but no loop-level statement),
+  and
   the return-data handler answered `inv` with a program id whose 32 reported bytes (`pad32`) are
   `VERIFIER_ID`'s and data starting with byte 1 whose length is 1 as a u64; with Agave's
   1024-byte return-data cap (`Assumptions.ReturnDataWithinMax`) the data is exactly `[1]`.
@@ -157,8 +160,10 @@ open VerifierPin VerdictOrigin in
     * when `pk`, `sig` and `msg` lie at or above `s`'s stack pointer (`VerifyInputsAbove`), the
       data bytes of `inv` are exactly the Verify tag 1, the 1024 bytes at `pk`, the 666 bytes at
       `sig` and the `msgLen` bytes at `msg` in `s`. `VerifyInputsAbove` is a premise of this
-      conjunct only; it is NOT proved at the call sites (`Vote.verifySlot`, used by
-      `propose`, `approve` and `executeWithSigs`);
+      conjunct only: discharged for `Vote.verifySlot` by
+      `verifySlot_ok_only_if_verifier_answered_one` (hence `approve`, `propose`); still a
+      premise of this generic theorem; `executeWithSigs` uses verifySlot per entry but no
+      loop-level statement;
     * the return-data handler (`t`'s, which is `s`'s) answered `inv` with `some (pid, rdata)`,
       `rdata`'s first byte 1 and its length 1 as a u64, and `pad32 pid` (the 32 program-id bytes
       the runtime reports back) `VERIFIER_ID`'s 32 bytes. In the model that makes `pid` a list of
@@ -227,8 +232,10 @@ open VerifierPin in
     CPI's invocation `inv`: `inv` is `ToVerifier` with data length `1691 + msgLen`; its data
     bytes are the Verify tag 1 and the key, signature and message `cpiVerify` was given, under
     the premise `VerifyInputsAbove` that those lie at or above the stack pointer (a premise of
-    that conjunct, NOT proved at the call sites: `Vote.verifySlot`, used by `propose`, `approve`
-    and `executeWithSigs`); and the return-data handler answered `inv` with exactly
+    that conjunct: discharged for `Vote.verifySlot` by
+    `verifySlot_ok_only_if_verifier_answered_one` (hence `approve`, `propose`); still a premise
+    of this generic theorem; `executeWithSigs` uses verifySlot per entry but no loop-level
+    statement); and the return-data handler answered `inv` with exactly
     `some (pid, [1])`, `pad32 pid` (the program id the runtime reports) being `VERIFIER_ID`'s
     32 bytes (see `cpiVerify_true_verifier_answer` on `pid`'s length).
     In lean-svm "the callee at `VERIFIER_ID` answered `[1]`" means exactly this handler answer;
