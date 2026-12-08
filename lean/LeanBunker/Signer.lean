@@ -18,8 +18,9 @@ namespace LeanBunker
 abbrev SIGNER_BUF_LEN : UInt64 := 88
 /-- Offset of the 4-entry `SolSignerSeedC` array inside the signer buffer. -/
 abbrev SIGNER_SEEDS_OFF : UInt64 := 8
-/-- Offset of the 1-entry `SolSignerSeedsC` array inside the signer buffer
-    (`writePdaSignerSeeds4` puts it 64 bytes after the seed array). -/
+/-- Offset of the 1-entry `SolSignerSeedsC` array inside the signer buffer. Doc-only (no code
+    uses it; the frame proofs' simp set names it): must equal `SIGNER_SEEDS_OFF + 64`, where
+    `writePdaSignerSeeds4` puts the array it returns. -/
 abbrev SIGNER_SIGNERS_OFF : UInt64 := 72
 
 /-- Write the bunker signer into `buf` (`SIGNER_BUF_LEN` bytes): seeds `b"bunker"`, the 32 bytes

@@ -94,14 +94,15 @@ The 3-signature one-shot was measured in tests only (about 576k CU, 3,117 bytes)
 
 ## Lean build
 
-`lean/` holds a second build of the same program, written in Lean 4 and compiled to sBPF with [lean-svm](https://github.com/aeyakovenko/lean-svm). It calls a small Rust program, `falcon-verify` (`verifier/`), for Falcon verification, so five of the seven instructions carry one extra account (SPEC Appendix A). The same LiteSVM test suite passes against both builds. It is deployed on devnet as `DpYnhiu1auwMJtEYmefkSKDVw82aFmGSMArnG7XzEp55`, with `falcon-verify` at `7kU2N9ZLbjvFLBUnMD3PLQqsD65TAH8JUyzkz7utDymX`, both upgradeable ([demo log](docs/demo-log-lean.txt)).
+`lean/` holds a second build of the same program, written in Lean 4 and compiled to sBPF with [lean-svm](https://github.com/aeyakovenko/lean-svm). It calls a small Rust program, `falcon-verify` (`verifier/`), for Falcon verification, so five of the seven instructions carry one extra account (SPEC Appendix A). The same LiteSVM test suite passes against both builds. It is deployed on devnet as `DpYnhiu1auwMJtEYmefkSKDVw82aFmGSMArnG7XzEp55`, with `falcon-verify` at `7kU2N9ZLbjvFLBUnMD3PLQqsD65TAH8JUyzkz7utDymX`, both upgradeable (devnet still runs the previous build `669093d6…`; see docs/LEAN.md; [demo log](docs/demo-log-lean.txt)).
 
 Proved in Lean, with the exact scope in [docs/LEAN.md](docs/LEAN.md):
 
 - SPEC invariants I1 to I3, I5 to I8 and I15 to I17, stated about a state-machine model of the program. The model is not proved to match the code.
 - About the handler code itself: the verifier CPIs target only the pinned `falcon-verify` (function-level). Execute makes no CPI unless a proposal is pending, the quorum is met and the hash matches. ExecuteWithSigs makes no CPI with fewer signature entries than the threshold (count only, not validity). A successful Execute bumps the nonce by exactly one, under a stated assumption about the CPI callee.
+- `cpiVerify` returns true only if, in lean-svm's model, the return-data answer to its own CPI to the pinned verifier is `[1]` (assuming Agave's 1024-byte return-data cap; function-level; says nothing about what code runs at `VERIFIER_ID`).
 
-Not proved: that the code implements the model, signature validity on the one-shot path, the stake CPI's target, and anything about `falcon-verify` itself. The trust base (Lean kernel, parts of lean-svm, `falcon-verify`, the stake program, Agave, upgrade keys) is listed in docs/LEAN.md. The `--certify` build is 21,824 bytes against 135,752 for the Rust `.so`, and needs a few thousand CU more per signature. The 3-signature one-shot, the largest shape, used up to about 604k CU in tests (596k for Rust); the CLI gives it 700k.
+Not proved: that the code implements the model, signature validity on the one-shot path, the stake CPI's target, and anything about `falcon-verify` itself. The trust base (Lean kernel, parts of lean-svm, `falcon-verify`, the stake program, Agave, upgrade keys) is listed in docs/LEAN.md. The `--certify` build is 21,976 bytes (the build still on devnet, from the previous lean-svm pin, is 21,824) against 135,752 for the Rust `.so`, and needs a few thousand CU more per signature. The 3-signature one-shot, the largest shape, used up to about 604k CU in tests (596k for Rust); the CLI gives it 700k.
 
 ```
 bash scripts/setup-lean.sh             # once: elan and lean-svm
@@ -111,7 +112,7 @@ cargo build-sbf --manifest-path verifier/Cargo.toml
 BUNKER_VARIANT=lean cargo test -p stake-bunker-program
 ```
 
-Full steps, the target directory and the sha256 of each build: [docs/LEAN.md, section 6](docs/LEAN.md#6-build-and-reproduce).
+Full steps, the target directory and the sha256 of each build of the current source: [docs/LEAN.md, section 6](docs/LEAN.md#6-build-and-reproduce). Those shas are not the devnet dump's; the build on devnet is the previous one (`669093d6…`).
 
 The `bunker` CLI talks to a lean-bunker deployment with `--program-id <id> --custom-program --verifier 7kU2N9ZLbjvFLBUnMD3PLQqsD65TAH8JUyzkz7utDymX`.
 

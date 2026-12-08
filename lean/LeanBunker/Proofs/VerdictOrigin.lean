@@ -11,11 +11,10 @@
   `inv` is `ToVerifier` with data length `1691 + msgLen`, its data bytes are the Verify tag 1
   and the key, signature and message `cpiVerify` was given (under the premise that those lie at
   or above the stack pointer, `VerifyInputsAbove`, which is not proved at the call sites), and
-  the return-data
-  handler answered `inv` with a program id whose 32 reported bytes (`pad32`) are `VERIFIER_ID`'s
-  and data starting with byte 1 whose length is 1 as a u64; with Agave's 1024-byte return-data
-  cap (`Assumptions.ReturnDataWithinMax`) the data is exactly `[1]`. Likewise for `cpiPrepare`
-  (Prepare tag 0 and the raw key; 1024 bytes of data).
+  the return-data handler answered `inv` with a program id whose 32 reported bytes (`pad32`) are
+  `VERIFIER_ID`'s and data starting with byte 1 whose length is 1 as a u64; with Agave's
+  1024-byte return-data cap (`Assumptions.ReturnDataWithinMax`) the data is exactly `[1]`.
+  Likewise for `cpiPrepare` (Prepare tag 0 and the raw key; 1024 bytes of data).
   What code runs at `VERIFIER_ID` is outside lean-svm's model and stays the deployment assumption
   `Assumptions.verifier_program_is_falcon_verify`.
 -/
@@ -229,9 +228,9 @@ open VerifierPin in
     bytes are the Verify tag 1 and the key, signature and message `cpiVerify` was given, under
     the premise `VerifyInputsAbove` that those lie at or above the stack pointer (a premise of
     that conjunct, NOT proved at the call sites: `Vote.verifySlot`, used by `propose`, `approve`
-    and `executeWithSigs`); and the return-data handler answered `inv` with exactly `some (pid, [1])`,
-    `pad32 pid` (the program id the runtime reports) being `VERIFIER_ID`'s 32 bytes (see
-    `cpiVerify_true_verifier_answer` on `pid`'s length).
+    and `executeWithSigs`); and the return-data handler answered `inv` with exactly
+    `some (pid, [1])`, `pad32 pid` (the program id the runtime reports) being `VERIFIER_ID`'s
+    32 bytes (see `cpiVerify_true_verifier_answer` on `pid`'s length).
     In lean-svm "the callee at `VERIFIER_ID` answered `[1]`" means exactly this handler answer;
     nothing here says what code runs at `VERIFIER_ID`: that is the deployment assumption
     `Assumptions.verifier_program_is_falcon_verify`. -/
@@ -276,9 +275,9 @@ open VerifierPin VerdictOrigin in
     `ToVerifier` with data length 898; its data bytes are the Prepare tag 0 and the 897 bytes at
     `rawPk` in `s`, under the premise `PrepareInputAbove` that those lie at or above the stack
     pointer (a premise of that conjunct, NOT proved at the call site: `Setup.installKey`, used by
-    `addKey` and by the ReplaceKey action of `execute` / `executeWithSigs`); and the return-data handler answered `inv` with
-    `some (pid, rdata)`, `rdata`'s length 1024 as a u64 (so exactly 1024 bytes under
-    `Assumptions.ReturnDataWithinMax`) and `pad32 pid` `VERIFIER_ID`'s 32 bytes.
+    `addKey` and by the ReplaceKey action of `execute` / `executeWithSigs`); and the return-data
+    handler answered `inv` with `some (pid, rdata)`, `rdata`'s length 1024 as a u64 (so exactly
+    1024 bytes under `Assumptions.ReturnDataWithinMax`) and `pad32 pid` `VERIFIER_ID`'s 32 bytes.
     It does not state that the bytes copied to `out` are `rdata` (they are its first 1024 bytes,
     `sol_get_return_data`, but that is not proved here), and it says nothing about what code
     runs at `VERIFIER_ID` (`Assumptions.verifier_program_is_falcon_verify`). -/
